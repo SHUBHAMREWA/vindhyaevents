@@ -15,6 +15,7 @@ export interface CatalogItemData {
   description: string;
   coverUrl: string;
   images: CatalogImageData[];
+  pdfUrl: string;
 }
 
 // Plain, serialisable shape for passing from server pages to client components.
@@ -30,6 +31,7 @@ function toData(doc: any): CatalogItemData {
     description: doc.description || "",
     coverUrl: doc.coverImage?.url || images[0]?.url || "",
     images,
+    pdfUrl: doc.pdfUrl || "",
   };
 }
 

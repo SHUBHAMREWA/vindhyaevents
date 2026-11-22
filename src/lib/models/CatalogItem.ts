@@ -17,6 +17,8 @@ export interface ICatalogItem extends Document {
   description?: string;
   coverImage: ICatalogImage;
   images: ICatalogImage[];
+  /** Optional link to a PDF catalogue (e.g. Google Drive), opened in a new tab. */
+  pdfUrl?: string;
   order: number;
   isActive: boolean;
   createdAt: Date;
@@ -45,6 +47,7 @@ const CatalogItemSchema = new Schema<ICatalogItem>(
       alt: { type: String, default: "" },
     },
     images: { type: [CatalogImageSchema], default: [] },
+    pdfUrl: { type: String, default: "", trim: true },
     order: { type: Number, default: 0 },
     isActive: { type: Boolean, default: true, index: true },
   },

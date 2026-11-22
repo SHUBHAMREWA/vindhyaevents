@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
+  FileText,
   Image as ImageIcon,
   Loader2,
   Plus,
@@ -35,6 +36,7 @@ interface CatalogItem {
   description: string;
   coverImage: CatalogImage;
   images: CatalogImage[];
+  pdfUrl?: string;
   order: number;
   isActive: boolean;
 }
@@ -51,6 +53,7 @@ const emptyItem = (type: CatalogType, order: number): CatalogItem => ({
   description: "",
   coverImage: { url: "", public_id: "", alt: "" },
   images: [],
+  pdfUrl: "",
   order,
   isActive: true,
 });
@@ -361,7 +364,7 @@ export default function CatalogManager({ onCountChange }: { onCountChange?: (cou
                 <div className="p-4">
                   <h3 className="font-semibold text-gray-900">{item.title}</h3>
                   <p className="text-xs text-gray-500">
-                    {item.images?.length || 0} photos · /catalog/{item.slug}
+                    {item.images?.length || 0} photos{item.pdfUrl ? " · PDF" : ""} · /catalog/{item.slug}
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-1.5">
                     <button onClick={() => openEdit(item)} className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100">
@@ -450,6 +453,24 @@ export default function CatalogManager({ onCountChange }: { onCountChange?: (cou
                     className="w-full rounded-r-xl px-1 py-2 focus:outline-none"
                   />
                 </div>
+              </label>
+
+              <label className="block">
+                <span className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+                  <FileText className="h-4 w-4 text-rose-600" /> Catalog PDF link (optional)
+                </span>
+                <input
+                  type="url"
+                  inputMode="url"
+                  value={editing.pdfUrl || ""}
+                  onChange={(e) => setEditing({ ...editing, pdfUrl: e.target.value })}
+                  placeholder="https://drive.google.com/file/d/…/view"
+                  className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-rose-500 focus:outline-none"
+                />
+                <span className="mt-1 block text-xs text-gray-500">
+                  Paste a Google Drive (or any) PDF link. Set Drive sharing to &quot;Anyone with the link&quot;. Visitors get a
+                  &quot;View PDF Catalog&quot; button that opens it in a new tab.
+                </span>
               </label>
 
               <div>

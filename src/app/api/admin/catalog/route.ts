@@ -23,6 +23,18 @@ const cleanImage = (img: any): ICatalogImage | null => {
   };
 };
 
+// Only http(s) links are accepted, so a saved link can never run script.
+const cleanLink = (value: unknown) => {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) return "";
+  try {
+    const url = new URL(text);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
 // Keeps only the fields admins may set, so stray fields from the client never reach the DB.
 function parseItem(body: any) {
   const title = typeof body.title === "string" ? body.title.trim() : "";
@@ -32,6 +44,9 @@ function parseItem(body: any) {
 
   const slug = slugify(typeof body.slug === "string" && body.slug.trim() ? body.slug : title);
   if (!slug) return { error: "Title must contain letters or numbers" };
+
+  const pdfUrl = cleanLink(body.pdfUrl);
+  if (pdfUrl === null) return { error: "PDF link must be a full web address starting with https://" };
 
   return {
     data: {
@@ -43,6 +58,7 @@ function parseItem(body: any) {
       images: (Array.isArray(body.images) ? body.images : [])
         .map(cleanImage)
         .filter(Boolean) as ICatalogImage[],
+      pdfUrl,
       order: Number.isFinite(Number(body.order)) ? Number(body.order) : 0,
       isActive: body.isActive !== false,
     },

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, FileText, X } from "lucide-react";
 import PageLayout from "@/components/PageLayout";
 import MasonryGrid from "@/components/MasonryGrid";
 import { useSettings } from "@/context/SettingsContext";
@@ -50,6 +50,28 @@ export default function CatalogDetailView({ item }: { item: CatalogItemData }) {
           <ArrowLeft className="h-4 w-4" /> Back to Catalog
         </Link>
 
+        {item.pdfUrl && (
+          <a
+            href={item.pdfUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group mb-8 flex items-center gap-4 rounded-2xl border p-4 shadow-sm transition hover:shadow-md sm:p-5"
+            style={{ borderColor: "var(--c-border)", background: "var(--c-bg-soft)" }}
+          >
+            <span
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white"
+              style={{ background: "linear-gradient(135deg, var(--c-primary), var(--c-primary-dark))" }}
+            >
+              <FileText className="h-6 w-6" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-serif text-lg font-bold text-gray-900">View {item.title} PDF Catalog</span>
+              <span className="block text-sm text-gray-500">Full catalogue with designs and details. Opens in a new tab.</span>
+            </span>
+            <ExternalLink className="h-5 w-5 shrink-0 transition-transform group-hover:translate-x-0.5" style={{ color: "var(--c-primary)" }} />
+          </a>
+        )}
+
         {photos.length > 0 ? (
           <MasonryGrid
             items={photos}
@@ -79,7 +101,7 @@ export default function CatalogDetailView({ item }: { item: CatalogItemData }) {
             )}
           />
         ) : (
-          <p className="py-12 text-center text-gray-500">Photos for {item.title} are coming soon.</p>
+          !item.pdfUrl && <p className="py-12 text-center text-gray-500">Photos for {item.title} are coming soon.</p>
         )}
 
         <div className="mt-10 flex flex-col items-center gap-3 text-center sm:flex-row sm:justify-center">
