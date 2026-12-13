@@ -43,6 +43,9 @@ export interface ISiteSetting extends Document {
   whatsAppPhoneNumberId?: string;
   whatsAppAccessToken?: string;
   whatsAppBusinessAccountId?: string;
+  twilioAccountSid?: string;
+  twilioAuthToken?: string;
+  twilioWhatsAppNumber?: string;
   primaryEmail: string;
   address: string;
   googleMapUrl?: string;
@@ -107,6 +110,18 @@ const SiteSettingSchema = new Schema<ISiteSetting>(
       default: "",
     },
     whatsAppBusinessAccountId: {
+      type: String,
+      default: "",
+    },
+    twilioAccountSid: {
+      type: String,
+      default: "",
+    },
+    twilioAuthToken: {
+      type: String,
+      default: "",
+    },
+    twilioWhatsAppNumber: {
       type: String,
       default: "",
     },

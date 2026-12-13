@@ -37,7 +37,8 @@ export interface WhatsAppLogData {
   customerId?: string;
   bookingId?: string;
   messageType: string;
-  channel: "Meta-Cloud-API" | "WhatsApp-Web-Direct";
+  templateCategory?: "Utility" | "Marketing" | "Custom";
+  channel: "Meta-Cloud-API" | "Twilio-API" | "WhatsApp-Web-Direct";
   messageText: string;
   status: "Sent" | "Delivered" | "Read" | "Failed";
   metaMessageId?: string;
@@ -55,35 +56,67 @@ interface WhatsAppCenterProps {
   initialDefaultMsg?: string;
 }
 
-const PRESET_TEMPLATES = [
+type TemplateCategory = "Utility" | "Marketing" | "Custom";
+
+interface PresetTemplate {
+  id: string;
+  label: string;
+  type: string;
+  category: TemplateCategory;
+  text: string;
+}
+
+const PRESET_TEMPLATES: PresetTemplate[] = [
+  // ── UTILITY TEMPLATES (Transactional / Booking & Payment Updates) ──
   {
     id: "booking_confirm",
     label: "📋 Booking Confirmation & Receipt",
     type: "Booking-Confirmation",
+    category: "Utility",
     text: `Namaste {{name}} ji! 🙏\n\nRIWAJ Events me aapka grand event booking successfully confirm ho gaya hai.\n\nHumari decor aur catering team royal execution ke liye tayyar hai. Kisi bhi query ke liye humein call karein.\n\n*RIWAJ Events & Weddings*\nContact: +91 98935 18332`,
   },
   {
     id: "payment_reminder",
     label: "💰 Payment Milestone Reminder",
     type: "Payment-Reminder",
+    category: "Utility",
     text: `Namaste {{name}} ji! 🙏\n\nAapke upcoming event ke payment schedule ka reminder:\nKripya pending installment clear karein taaki raw materials aur vendors final lock kiye ja sakein.\n\nUPI / Account details:\nGooglePay/PhonePe: +91 98935 18332\n\nDhanyawad,\n*RIWAJ Events*`,
   },
+  {
+    id: "event_schedule",
+    label: "📅 Event Day Schedule & Team Update",
+    type: "Event-Update",
+    category: "Utility",
+    text: `Namaste {{name}} ji! 🙏\n\nAapke event ki decor aur setup team venue par time se pahunch jayegi. Final walkthrough ya kisi last-minute change ke liye humare coordinator se seedha contact karein.\n\nHelpline: +91 98935 18332\n*RIWAJ Weddings & Events*`,
+  },
+  // ── MARKETING TEMPLATES (Promotional / Offers & Greetings) ──
   {
     id: "wedding_offer",
     label: "✨ Wedding Season Royal Package Offer",
     type: "Greeting",
+    category: "Marketing",
     text: `Namaste {{name}} ji! 🌟\n\nIs wedding season me RIWAJ Events lekar aaya hai exclusive Royal Mandap & Catering packages with complimentary Drone Shoot & Flower Entryway!\n\nApne family function ki date lock karne ke liye aaj hi contact karein: +91 98935 18332.\n\n*RIWAJ Events - The Royal Artistry*`,
   },
   {
     id: "anniversary_wishes",
     label: "🎂 Anniversary / Birthday Royal Wishes",
     type: "Greeting",
+    category: "Marketing",
     text: `Namaste {{name}} ji! 💐\n\nRIWAJ Events ki poori team ki taraf se aapko bohot bohot shubhkamnayein! Ishwar aapke jeevan me hamesha khushiyaan aur samriddhi banaye rakhein.\n\nAapke agle parivarik function ke liye humare paas special 10% privilege discount uplabdh hai.\n\nWarm Regards,\n*RIWAJ Events*`,
   },
+  {
+    id: "festive_promo",
+    label: "🪔 Festive & New Decor Collection",
+    type: "Greeting",
+    category: "Marketing",
+    text: `Namaste {{name}} ji! ✨\n\nRIWAJ Events ne apna naya Floral & Royal Theme Decor Collection launch kiya hai — Haldi, Mehndi, Reception aur Baby Shower ke liye!\n\nEarly booking par special discount ke liye call ya WhatsApp karein: +91 98935 18332.\n\n*RIWAJ Weddings & Events*`,
+  },
+  // ── CUSTOM ──
   {
     id: "custom",
     label: "✍️ Write Custom Message",
     type: "Custom",
+    category: "Custom",
     text: `Namaste {{name}} ji! `,
   },
 ];
@@ -97,8 +130,9 @@ export default function WhatsAppCenter({
   initialDefaultMsg,
 }: WhatsAppCenterProps) {
   const [activeSubTab, setActiveSubTab] = useState<"compose" | "history" | "api_config">("compose");
+  const [apiProviderTab, setApiProviderTab] = useState<"twilio" | "meta">("twilio");
 
-  // API Config states (Stored directly in MongoDB SiteSetting collection - no env file required!)
+  // Meta API Config states (Stored directly in MongoDB SiteSetting collection - no env file required!)
   const [phoneNumberId, setPhoneNumberId] = useState("");
   const [accessToken, setAccessToken] = useState("");
   const [businessAccountId, setBusinessAccountId] = useState("");
@@ -107,6 +141,15 @@ export default function WhatsAppCenter({
   const [savingConfig, setSavingConfig] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState("");
   const [saveErrorMsg, setSaveErrorMsg] = useState("");
+
+  // Twilio API Config states (Stored separately in MongoDB SiteSetting collection - no env file required!)
+  const [twilioAccountSid, setTwilioAccountSid] = useState("");
+  const [twilioAuthToken, setTwilioAuthToken] = useState("");
+  const [twilioWhatsAppNumber, setTwilioWhatsAppNumber] = useState("");
+  const [showTwilioToken, setShowTwilioToken] = useState(false);
+  const [savingTwilioConfig, setSavingTwilioConfig] = useState(false);
+  const [twilioSaveSuccessMsg, setTwilioSaveSuccessMsg] = useState("");
+  const [twilioSaveErrorMsg, setTwilioSaveErrorMsg] = useState("");
 
   // Test connection states
   const [testPhoneNumber, setTestPhoneNumber] = useState("");
@@ -123,6 +166,9 @@ export default function WhatsAppCenter({
         setAccessToken(data.settings.whatsAppAccessToken || "");
         setBusinessAccountId(data.settings.whatsAppBusinessAccountId || "");
         setOfficialPhone(data.settings.whatsAppNumber || "");
+        setTwilioAccountSid(data.settings.twilioAccountSid || "");
+        setTwilioAuthToken(data.settings.twilioAuthToken || "");
+        setTwilioWhatsAppNumber(data.settings.twilioWhatsAppNumber || "");
       }
     } catch (err) {
       console.error("Failed to load WhatsApp API settings from database:", err);
@@ -134,8 +180,11 @@ export default function WhatsAppCenter({
   }, []);
 
   const isApiConfigured = Boolean(phoneNumberId.trim() && accessToken.trim());
+  const isTwilioConfigured = Boolean(
+    twilioAccountSid.trim() && twilioAuthToken.trim() && twilioWhatsAppNumber.trim()
+  );
 
-  // Save API config directly to MongoDB database
+  // Save Meta API config directly to MongoDB database
   const handleSaveApiConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingConfig(true);
@@ -158,10 +207,10 @@ export default function WhatsAppCenter({
       setSavingConfig(false);
 
       if (data.success) {
-        setSaveSuccessMsg("WhatsApp API credentials successfully saved in database! You can now send official Meta messages.");
+        setSaveSuccessMsg("Meta WhatsApp API credentials successfully saved in database! No .env needed.");
         setTimeout(() => setSaveSuccessMsg(""), 5000);
       } else {
-        setSaveErrorMsg(data.message || "Failed to save WhatsApp API credentials.");
+        setSaveErrorMsg(data.message || "Failed to save Meta WhatsApp API credentials.");
       }
     } catch (err: any) {
       setSavingConfig(false);
@@ -169,8 +218,41 @@ export default function WhatsAppCenter({
     }
   };
 
+  // Save Twilio API config directly to MongoDB database (completely separate from Meta)
+  const handleSaveTwilioConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingTwilioConfig(true);
+    setTwilioSaveSuccessMsg("");
+    setTwilioSaveErrorMsg("");
+
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          twilioAccountSid: twilioAccountSid.trim(),
+          twilioAuthToken: twilioAuthToken.trim(),
+          twilioWhatsAppNumber: twilioWhatsAppNumber.trim(),
+        }),
+      });
+
+      const data = await res.json();
+      setSavingTwilioConfig(false);
+
+      if (data.success) {
+        setTwilioSaveSuccessMsg("Twilio WhatsApp API credentials successfully saved in database! Ready to send via Twilio.");
+        setTimeout(() => setTwilioSaveSuccessMsg(""), 5000);
+      } else {
+        setTwilioSaveErrorMsg(data.message || "Failed to save Twilio API credentials.");
+      }
+    } catch (err: any) {
+      setSavingTwilioConfig(false);
+      setTwilioSaveErrorMsg(err.message || "Network error while saving Twilio credentials.");
+    }
+  };
+
   // Send a live test message to verify the credentials
-  const handleTestApiConnection = async (e: React.FormEvent) => {
+  const handleTestApiConnection = async (e: React.FormEvent, provider: "meta" | "twilio" = "meta") => {
     e.preventDefault();
     if (!testPhoneNumber.trim()) {
       alert("Please enter a WhatsApp number to receive the test message.");
@@ -184,7 +266,7 @@ export default function WhatsAppCenter({
       const res = await fetch("/api/admin/whatsapp/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ testPhone: testPhoneNumber.trim() }),
+        body: JSON.stringify({ testPhone: testPhoneNumber.trim(), provider }),
       });
 
       const data = await res.json();
@@ -215,16 +297,20 @@ export default function WhatsAppCenter({
   const [messageText, setMessageText] = useState(
     initialDefaultMsg || PRESET_TEMPLATES[0].text
   );
-  const [channel, setChannel] = useState<"Meta-Cloud-API" | "WhatsApp-Web-Direct">(
-    "Meta-Cloud-API"
+  const [channel, setChannel] = useState<"Meta-Cloud-API" | "Twilio-API" | "WhatsApp-Web-Direct">(
+    "Twilio-API"
   );
-  const [messageType, setMessageType] = useState<string>("Custom");
+  const [templateCategory, setTemplateCategory] = useState<TemplateCategory>("Utility");
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("booking_confirm");
+  const [twilioContentSid, setTwilioContentSid] = useState<string>("");
+  const [messageType, setMessageType] = useState<string>("Booking-Confirmation");
   const [sending, setSending] = useState(false);
   const [sendResultSummary, setSendResultSummary] = useState<string>("");
 
   // History states
   const [historySearch, setHistorySearch] = useState("");
   const [historyChannelFilter, setHistoryChannelFilter] = useState("all");
+  const [historyCategoryFilter, setHistoryCategoryFilter] = useState("all");
   const [historyStatusFilter, setHistoryStatusFilter] = useState("all");
   const [viewLogDetail, setViewLogDetail] = useState<WhatsAppLogData | null>(null);
 
@@ -240,13 +326,17 @@ export default function WhatsAppCenter({
         if (!mName && !mPhone && !mText && !mAdmin) return false;
       }
       if (historyChannelFilter !== "all" && l.channel !== historyChannelFilter) return false;
+      if (historyCategoryFilter !== "all" && (l.templateCategory || "Custom") !== historyCategoryFilter)
+        return false;
       if (historyStatusFilter !== "all" && l.status !== historyStatusFilter) return false;
       return true;
     });
-  }, [logs, historySearch, historyChannelFilter, historyStatusFilter]);
+  }, [logs, historySearch, historyChannelFilter, historyCategoryFilter, historyStatusFilter]);
 
   // Handle template selection
-  const handleSelectTemplate = (tpl: (typeof PRESET_TEMPLATES)[0]) => {
+  const handleSelectTemplate = (tpl: PresetTemplate) => {
+    setSelectedTemplateId(tpl.id);
+    setTemplateCategory(tpl.category);
     setMessageText(tpl.text);
     setMessageType(tpl.type);
   };
@@ -291,7 +381,7 @@ export default function WhatsAppCenter({
       alert("Please specify at least one recipient.");
       return;
     }
-    if (!messageText.trim()) {
+    if (!messageText.trim() && !(channel === "Twilio-API" && twilioContentSid.trim())) {
       alert("Message text cannot be empty.");
       return;
     }
@@ -308,6 +398,8 @@ export default function WhatsAppCenter({
           messageText,
           channel,
           messageType,
+          templateCategory,
+          twilioContentSid: channel === "Twilio-API" ? twilioContentSid.trim() : undefined,
         }),
       });
 
@@ -345,7 +437,7 @@ export default function WhatsAppCenter({
             </h2>
           </div>
           <p className="text-[11px] sm:text-xs text-gray-500 mt-1 leading-normal">
-            Bulk/1-on-1 messages via Meta Official Cloud API or Direct WhatsApp Web.
+            Bulk/1-on-1 messages via Twilio WhatsApp API, Meta Official Cloud API, or Direct WhatsApp Web.
           </p>
         </div>
 
@@ -390,7 +482,7 @@ export default function WhatsAppCenter({
           >
             <Settings className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span>API Config</span>
-            {isApiConfigured ? (
+            {isApiConfigured || isTwilioConfigured ? (
               <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="API Configured" />
             ) : (
               <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" title="API Not Configured" />
@@ -405,47 +497,67 @@ export default function WhatsAppCenter({
           {/* Left Form: 7 Cols */}
           <div className="lg:col-span-7 bg-white p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200 shadow-2xs space-y-4 sm:space-y-5 text-xs">
             {/* Direct Quick Settings Card for API */}
-            <div className="p-3.5 sm:p-4 bg-gradient-to-br from-emerald-50/90 via-teal-50/50 to-white rounded-2xl border border-emerald-200/90 shadow-2xs space-y-2.5">
+            <div className="p-3.5 sm:p-4 bg-gradient-to-br from-purple-50/80 via-emerald-50/40 to-white rounded-2xl border border-purple-200/80 shadow-2xs space-y-2.5">
               <div className="flex items-start sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                     <Key className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
                     <h4 className="font-bold text-gray-900 text-xs sm:text-sm truncate">
-                      Meta Cloud API Setup
+                      Twilio &amp; Meta WhatsApp API Setup
                     </h4>
                     <p className="text-[10px] text-gray-500 truncate">
-                      {isApiConfigured ? "Active & Connected to Database" : "Phone Number ID & Token Missing"}
+                      Stored directly in MongoDB (No .env file needed)
                     </p>
                   </div>
                 </div>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 ${
-                  isApiConfigured
-                    ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                    : "bg-amber-100 text-amber-800 border border-amber-200 animate-pulse"
-                }`}>
-                  {isApiConfigured ? "Ready" : "Keys Missing"}
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                      isTwilioConfigured
+                        ? "bg-purple-100 text-purple-800 border border-purple-200"
+                        : "bg-amber-100 text-amber-800 border border-amber-200"
+                    }`}
+                  >
+                    Twilio: {isTwilioConfigured ? "Ready" : "Missing"}
+                  </span>
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                      isApiConfigured
+                        ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                        : "bg-gray-100 text-gray-600 border border-gray-200"
+                    }`}
+                  >
+                    Meta: {isApiConfigured ? "Ready" : "Off"}
+                  </span>
+                </div>
               </div>
 
-              <p className="text-[11px] text-gray-600 leading-relaxed">
-                {isApiConfigured
-                  ? "Aapke Meta API credentials database me securely stored hain. Broadcast messages bhejne ke liye ready."
-                  : "WhatsApp Phone Number ID aur Access Token ko direct admin se database me add karein (no .env needed)."}
-              </p>
-
-              <div className="pt-0.5 flex justify-end">
+              <div className="pt-0.5 flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => {
+                    setApiProviderTab("twilio");
                     setActiveSubTab("api_config");
                     fetchApiConfig();
                   }}
-                  className="w-full sm:w-auto px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                  className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                 >
                   <Settings className="w-3.5 h-3.5 shrink-0" />
-                  <span>{isApiConfigured ? "Manage WhatsApp API" : "Add Meta API Keys"} →</span>
+                  <span>{isTwilioConfigured ? "Manage Twilio API" : "Setup Twilio API"} →</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setApiProviderTab("meta");
+                    setActiveSubTab("api_config");
+                    fetchApiConfig();
+                  }}
+                  className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <Key className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isApiConfigured ? "Manage Meta API" : "Setup Meta API"} →</span>
                 </button>
               </div>
             </div>
@@ -454,71 +566,118 @@ export default function WhatsAppCenter({
             <div>
               <label className="block font-bold text-gray-800 mb-1.5 flex items-center justify-between">
                 <span>Select WhatsApp Delivery Channel</span>
-                <span className="text-[10px] text-gray-400 font-normal">Choose according to volume</span>
+                <span className="text-[10px] text-gray-400 font-normal">Choose Twilio, Meta, or Web</span>
               </label>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {/* 1. Twilio API */}
                 <button
                   type="button"
-                  onClick={() => setChannel("Meta-Cloud-API")}
-                  className={`p-3 rounded-2xl border text-left transition-all ${
-                    channel === "Meta-Cloud-API"
-                      ? "border-emerald-500 bg-emerald-50/50 ring-1 ring-emerald-400"
+                  onClick={() => setChannel("Twilio-API")}
+                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                    channel === "Twilio-API"
+                      ? "border-purple-500 bg-purple-50/60 ring-1 ring-purple-400"
                       : "border-gray-200 hover:border-gray-300 bg-white"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-gray-900 text-xs">🚀 Meta Official Cloud API</span>
-                    <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-full font-bold">
-                      1,000 Free / mo
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-bold text-gray-900 text-xs">🟣 Twilio WhatsApp API</span>
+                    <span className="text-[9px] bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded-full font-bold shrink-0">
+                      Recommended
                     </span>
                   </div>
                   <p className="text-[10px] text-gray-500 mt-1 leading-relaxed">
-                    Automated batch broadcast, official delivery ticks, 100% legal with zero ban risk.
+                    Programmable Twilio API with Content Templates &amp; DB-stored keys.
                   </p>
-                  {isApiConfigured ? (
-                    <div className="mt-2 flex items-center gap-1.5 text-[10px] text-emerald-700 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200 font-semibold">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-                      <span className="truncate">Connected ({phoneNumberId ? `ID: ...${phoneNumberId.slice(-4)}` : "Active"})</span>
+                  {isTwilioConfigured ? (
+                    <div className="mt-2 flex items-center gap-1.5 text-[10px] text-purple-700 bg-purple-50 px-2 py-1 rounded-lg border border-purple-200 font-semibold">
+                      <CheckCircle2 className="w-3 h-3 text-purple-600 shrink-0" />
+                      <span className="truncate">Connected ({twilioWhatsAppNumber})</span>
                     </div>
                   ) : (
                     <div className="mt-2 flex items-center justify-between text-[10px] text-amber-800 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200 font-medium">
                       <span className="flex items-center gap-1">
                         <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
-                        <span>API keys not set yet</span>
+                        <span>Keys not set</span>
                       </span>
-                      <button
-                        type="button"
+                      <span
                         onClick={(e) => {
                           e.stopPropagation();
+                          setApiProviderTab("twilio");
                           setActiveSubTab("api_config");
                           fetchApiConfig();
                         }}
                         className="font-bold underline text-amber-900 hover:text-black ml-1 cursor-pointer"
                       >
-                        Add Keys →
-                      </button>
+                        Add →
+                      </span>
                     </div>
                   )}
                 </button>
 
+                {/* 2. Meta Official Cloud API */}
                 <button
                   type="button"
-                  onClick={() => setChannel("WhatsApp-Web-Direct")}
-                  className={`p-3 rounded-2xl border text-left transition-all ${
-                    channel === "WhatsApp-Web-Direct"
+                  onClick={() => setChannel("Meta-Cloud-API")}
+                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                    channel === "Meta-Cloud-API"
                       ? "border-emerald-500 bg-emerald-50/50 ring-1 ring-emerald-400"
                       : "border-gray-200 hover:border-gray-300 bg-white"
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-gray-900 text-xs">🌐 Direct WhatsApp Web (wa.me)</span>
-                    <span className="text-[10px] bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded-full font-bold">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-bold text-gray-900 text-xs">🚀 Meta Cloud API</span>
+                    <span className="text-[9px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-full font-bold shrink-0">
+                      1k Free/mo
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-gray-500 mt-1 leading-relaxed">
+                    Direct Meta Graph API batch broadcast with official delivery ticks.
+                  </p>
+                  {isApiConfigured ? (
+                    <div className="mt-2 flex items-center gap-1.5 text-[10px] text-emerald-700 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200 font-semibold">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                      <span className="truncate">Connected ({phoneNumberId ? `...${phoneNumberId.slice(-4)}` : "Active"})</span>
+                    </div>
+                  ) : (
+                    <div className="mt-2 flex items-center justify-between text-[10px] text-amber-800 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200 font-medium">
+                      <span className="flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                        <span>Keys not set</span>
+                      </span>
+                      <span
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setApiProviderTab("meta");
+                          setActiveSubTab("api_config");
+                          fetchApiConfig();
+                        }}
+                        className="font-bold underline text-amber-900 hover:text-black ml-1 cursor-pointer"
+                      >
+                        Add →
+                      </span>
+                    </div>
+                  )}
+                </button>
+
+                {/* 3. Direct WhatsApp Web */}
+                <button
+                  type="button"
+                  onClick={() => setChannel("WhatsApp-Web-Direct")}
+                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                    channel === "WhatsApp-Web-Direct"
+                      ? "border-blue-500 bg-blue-50/50 ring-1 ring-blue-400"
+                      : "border-gray-200 hover:border-gray-300 bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-bold text-gray-900 text-xs">🌐 WhatsApp Web</span>
+                    <span className="text-[9px] bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded-full font-bold shrink-0">
                       Free Forever
                     </span>
                   </div>
                   <p className="text-[10px] text-gray-500 mt-1 leading-relaxed">
-                    Opens pre-filled message directly in your WhatsApp Web / App, auto-logged to database.
+                    Opens pre-filled message in WhatsApp Web / App, auto-logged to DB.
                   </p>
                 </button>
               </div>
@@ -613,24 +772,88 @@ export default function WhatsAppCenter({
               </div>
             </div>
 
-            {/* Template Presets */}
-            <div>
-              <label className="block font-bold text-gray-800 mb-1.5 flex items-center justify-between">
-                <span>Select Message Template</span>
-                <span className="text-[10px] text-gray-400">Click to fill content</span>
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {PRESET_TEMPLATES.map((tpl) => (
+            {/* Template Presets - Separated into Utility vs Marketing vs Custom */}
+            <div className="space-y-2.5 p-3.5 bg-gray-50/80 rounded-2xl border border-gray-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="font-bold text-gray-800 flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-rose-600" />
+                  <span>Select Template Category &amp; Preset</span>
+                </label>
+                <span className="text-[10px] text-gray-500">
+                  {templateCategory === "Utility"
+                    ? "Transactional: Booking & Payment updates"
+                    : templateCategory === "Marketing"
+                    ? "Promotional: Offers, Wishes & Campaigns"
+                    : "Free-form custom message"}
+                </span>
+              </div>
+
+              {/* Category Switcher */}
+              <div className="grid grid-cols-3 gap-1.5 bg-gray-200/70 p-1 rounded-xl">
+                {(
+                  [
+                    { id: "Utility", label: "🛡️ Utility", activeClass: "bg-indigo-600 text-white shadow-xs" },
+                    { id: "Marketing", label: "📣 Marketing", activeClass: "bg-rose-600 text-white shadow-xs" },
+                    { id: "Custom", label: "✍️ Custom", activeClass: "bg-gray-800 text-white shadow-xs" },
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setTemplateCategory(cat.id);
+                      const firstInCat = PRESET_TEMPLATES.find((t) => t.category === cat.id);
+                      if (firstInCat) handleSelectTemplate(firstInCat);
+                    }}
+                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                      templateCategory === cat.id
+                        ? cat.activeClass
+                        : "text-gray-600 hover:text-gray-900 hover:bg-white/60"
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Filtered Templates in Active Category */}
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {PRESET_TEMPLATES.filter((t) => t.category === templateCategory).map((tpl) => (
                   <button
                     key={tpl.id}
                     type="button"
                     onClick={() => handleSelectTemplate(tpl)}
-                    className="px-2.5 py-1 rounded-lg border border-gray-200 bg-gray-50 hover:bg-rose-50 hover:border-rose-300 text-gray-700 text-[11px] font-medium transition-all"
+                    className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer ${
+                      selectedTemplateId === tpl.id
+                        ? templateCategory === "Utility"
+                          ? "border-indigo-500 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-300"
+                          : templateCategory === "Marketing"
+                          ? "border-rose-500 bg-rose-50 text-rose-800 ring-1 ring-rose-300"
+                          : "border-gray-500 bg-white text-gray-900 ring-1 ring-gray-300"
+                        : "border-gray-200 bg-white hover:bg-gray-100 text-gray-700"
+                    }`}
                   >
                     {tpl.label}
                   </button>
                 ))}
               </div>
+
+              {/* Optional Twilio Content Template SID when Twilio-API is selected */}
+              {channel === "Twilio-API" && (
+                <div className="pt-2 border-t border-gray-200/80">
+                  <label className="block font-bold text-gray-700 mb-1 flex items-center justify-between text-[11px]">
+                    <span>Twilio Content Template SID (Optional — for pre-approved templates)</span>
+                    <span className="text-[10px] text-purple-600 font-normal">Starts with HX...</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={twilioContentSid}
+                    onChange={(e) => setTwilioContentSid(e.target.value)}
+                    placeholder="Leave blank for Sandbox / 24h free-form text, or paste HXxxxxxxxxxxxxxxxx"
+                    className="w-full px-3 py-2 border border-purple-200 rounded-xl bg-white focus:ring-1 focus:ring-purple-500 font-mono text-[11px] outline-none"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Message Textarea */}
@@ -746,15 +969,29 @@ export default function WhatsAppCenter({
               />
             </div>
 
-            <div className="w-full sm:w-44">
+            <div className="w-full sm:w-40">
               <select
                 value={historyChannelFilter}
                 onChange={(e) => setHistoryChannelFilter(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white outline-none text-xs"
               >
                 <option value="all">All Channels</option>
+                <option value="Twilio-API">Twilio API</option>
                 <option value="Meta-Cloud-API">Meta Cloud API</option>
                 <option value="WhatsApp-Web-Direct">WhatsApp Web Direct</option>
+              </select>
+            </div>
+
+            <div className="w-full sm:w-40">
+              <select
+                value={historyCategoryFilter}
+                onChange={(e) => setHistoryCategoryFilter(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white outline-none text-xs"
+              >
+                <option value="all">All Categories</option>
+                <option value="Utility">Utility Templates</option>
+                <option value="Marketing">Marketing Templates</option>
+                <option value="Custom">Custom</option>
               </select>
             </div>
 
@@ -782,7 +1019,7 @@ export default function WhatsAppCenter({
                     <th className="py-3 px-4">Date & Time</th>
                     <th className="py-3 px-4">Recipient</th>
                     <th className="py-3 px-4">Channel</th>
-                    <th className="py-3 px-4">Type</th>
+                    <th className="py-3 px-4">Category / Type</th>
                     <th className="py-3 px-4">Message Preview</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-4">Admin</th>
@@ -810,16 +1047,35 @@ export default function WhatsAppCenter({
                         <td className="py-3 px-4 whitespace-nowrap">
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              log.channel === "Meta-Cloud-API"
+                              log.channel === "Twilio-API"
+                                ? "bg-purple-50 text-purple-700 border border-purple-200"
+                                : log.channel === "Meta-Cloud-API"
                                 ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                 : "bg-blue-50 text-blue-700 border border-blue-200"
                             }`}
                           >
-                            {log.channel === "Meta-Cloud-API" ? "Cloud API" : "Web Direct"}
+                            {log.channel === "Twilio-API"
+                              ? "Twilio API"
+                              : log.channel === "Meta-Cloud-API"
+                              ? "Meta Cloud"
+                              : "Web Direct"}
                           </span>
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap text-gray-600 text-[11px]">
-                          {log.messageType}
+                        <td className="py-3 px-4 whitespace-nowrap text-[11px]">
+                          <div className="flex flex-col gap-0.5">
+                            <span
+                              className={`inline-block w-fit px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                log.templateCategory === "Utility"
+                                  ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                  : log.templateCategory === "Marketing"
+                                  ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                  : "bg-gray-100 text-gray-600"
+                              }`}
+                            >
+                              {log.templateCategory || "Custom"}
+                            </span>
+                            <span className="text-gray-500 text-[10px]">{log.messageType}</span>
+                          </div>
                         </td>
                         <td className="py-3 px-4 max-w-xs truncate text-gray-600">
                           {log.messageText}
@@ -867,9 +1123,348 @@ export default function WhatsAppCenter({
         </div>
       )}
 
-      {/* ── SUB-TAB 3: WHATSAPP API CONFIGURATION ── */}
+      {/* ── SUB-TAB 3: WHATSAPP API CONFIGURATION (TWILIO & META SEPARATED) ── */}
       {activeSubTab === "api_config" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 text-xs">
+        <div className="space-y-5 text-xs">
+          {/* Provider Switcher */}
+          <div className="bg-white p-2 rounded-2xl border border-gray-200 shadow-2xs flex flex-col sm:flex-row gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setApiProviderTab("twilio");
+                setTestResult(null);
+              }}
+              className={`flex-1 py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                apiProviderTab === "twilio"
+                  ? "bg-purple-600 text-white shadow-sm"
+                  : "bg-gray-50 text-gray-700 hover:bg-purple-50"
+              }`}
+            >
+              <span>🟣 Twilio WhatsApp API</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] ${
+                  isTwilioConfigured
+                    ? apiProviderTab === "twilio"
+                      ? "bg-white/20 text-white"
+                      : "bg-purple-100 text-purple-800"
+                    : apiProviderTab === "twilio"
+                    ? "bg-amber-400 text-gray-900"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {isTwilioConfigured ? "Ready" : "Setup"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setApiProviderTab("meta");
+                setTestResult(null);
+              }}
+              className={`flex-1 py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                apiProviderTab === "meta"
+                  ? "bg-emerald-600 text-white shadow-sm"
+                  : "bg-gray-50 text-gray-700 hover:bg-emerald-50"
+              }`}
+            >
+              <span>🟢 Meta Cloud API</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] ${
+                  isApiConfigured
+                    ? apiProviderTab === "meta"
+                      ? "bg-white/20 text-white"
+                      : "bg-emerald-100 text-emerald-800"
+                    : apiProviderTab === "meta"
+                    ? "bg-amber-400 text-gray-900"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {isApiConfigured ? "Ready" : "Setup"}
+              </span>
+            </button>
+          </div>
+
+          {/* ── TWILIO API CONFIG PANEL ── */}
+          {apiProviderTab === "twilio" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Left Column: Twilio Credentials Form (7 Cols) */}
+              <div className="lg:col-span-7 space-y-6">
+                <div className="bg-white p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl border border-purple-200 shadow-2xs space-y-4 sm:space-y-5">
+                  <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                    <div className="flex items-center gap-2.5">
+                      <span className="p-2 rounded-xl bg-purple-50 text-purple-600">
+                        <Key className="w-4 h-4" />
+                      </span>
+                      <div>
+                        <h3 className="font-bold text-gray-900 text-sm font-serif">
+                          Twilio WhatsApp API Credentials
+                        </h3>
+                        <p className="text-[11px] text-gray-500">
+                          Stored separately in MongoDB database. No .env variables or server restart needed.
+                        </p>
+                      </div>
+                    </div>
+                    {isTwilioConfigured ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold">
+                        <CheckCircle2 className="w-3 h-3 text-purple-600" />
+                        <span>Configured</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                        <AlertTriangle className="w-3 h-3 text-amber-600" />
+                        <span>Needs Setup</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {twilioSaveSuccessMsg && (
+                    <div className="p-3 bg-purple-50 border border-purple-200 rounded-2xl text-purple-800 text-xs font-semibold flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-purple-600 shrink-0" />
+                      <span>{twilioSaveSuccessMsg}</span>
+                    </div>
+                  )}
+
+                  {twilioSaveErrorMsg && (
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-2xl text-red-800 text-xs font-semibold flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                      <span>{twilioSaveErrorMsg}</span>
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSaveTwilioConfig} className="space-y-4">
+                    {/* 1. Twilio Account SID */}
+                    <div>
+                      <label className="block font-bold text-gray-800 mb-1 flex items-center justify-between">
+                        <span>Twilio Account SID *</span>
+                        <span className="text-[10px] text-gray-400 font-normal">Starts with AC...</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={twilioAccountSid}
+                        onChange={(e) => setTwilioAccountSid(e.target.value)}
+                        placeholder="e.g. ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                        className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:ring-1 focus:ring-purple-500 font-mono text-xs outline-none"
+                      />
+                    </div>
+
+                    {/* 2. Twilio Auth Token */}
+                    <div>
+                      <label className="block font-bold text-gray-800 mb-1 flex items-center justify-between">
+                        <span>Twilio Auth Token *</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowTwilioToken(!showTwilioToken)}
+                          className="text-[10px] text-purple-600 hover:text-purple-700 font-semibold flex items-center gap-1"
+                        >
+                          {showTwilioToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                          <span>{showTwilioToken ? "Hide" : "Show"}</span>
+                        </button>
+                      </label>
+                      <input
+                        type={showTwilioToken ? "text" : "password"}
+                        required
+                        value={twilioAuthToken}
+                        onChange={(e) => setTwilioAuthToken(e.target.value)}
+                        placeholder="Enter Twilio Auth Token"
+                        className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:ring-1 focus:ring-purple-500 font-mono text-xs outline-none"
+                      />
+                    </div>
+
+                    {/* 3. Twilio WhatsApp Sender Number */}
+                    <div>
+                      <label className="block font-bold text-gray-800 mb-1 flex items-center justify-between">
+                        <span>Twilio WhatsApp Sender Number *</span>
+                        <span className="text-[10px] text-gray-400 font-normal">Sandbox or Approved Number</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={twilioWhatsAppNumber}
+                        onChange={(e) => setTwilioWhatsAppNumber(e.target.value)}
+                        placeholder="e.g. whatsapp:+14155238886 or +919893518332"
+                        className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:ring-1 focus:ring-purple-500 font-mono text-xs outline-none"
+                      />
+                      <p className="text-[10px] text-gray-500 mt-1">
+                        For Twilio Sandbox testing, enter <code>whatsapp:+14155238886</code>. For production, enter your approved WhatsApp Sender number.
+                      </p>
+                    </div>
+
+                    <div className="pt-2">
+                      <button
+                        type="submit"
+                        disabled={savingTwilioConfig}
+                        className="w-full py-3 rounded-2xl bg-gradient-to-r from-purple-600 to-indigo-700 hover:opacity-95 text-white font-bold text-xs shadow-md shadow-purple-200 flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+                      >
+                        {savingTwilioConfig ? (
+                          <>
+                            <RefreshCw className="w-4 h-4 animate-spin" />
+                            <span>Saving Twilio Credentials in Database...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCheck className="w-4 h-4" />
+                            <span>Save Twilio WhatsApp Configuration</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                {/* Test Twilio Connection Card */}
+                <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-200 shadow-2xs space-y-4">
+                  <div className="flex items-center gap-2">
+                    <span className="p-2 rounded-xl bg-purple-50 text-purple-600">
+                      <Send className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <h4 className="font-bold text-gray-900 text-xs">
+                        Test Live Twilio WhatsApp Connection
+                      </h4>
+                      <p className="text-[10px] text-gray-500">
+                        Send a test ping using your saved Twilio credentials in MongoDB.
+                      </p>
+                    </div>
+                  </div>
+
+                  <form onSubmit={(e) => handleTestApiConnection(e, "twilio")} className="space-y-3">
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={testPhoneNumber}
+                        onChange={(e) => setTestPhoneNumber(e.target.value)}
+                        placeholder="Enter 10-digit WhatsApp number (e.g. 9893518332)"
+                        className="w-full sm:flex-1 px-3.5 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white outline-none font-mono text-xs"
+                      />
+                      <button
+                        type="submit"
+                        disabled={testingConnection || !isTwilioConfigured}
+                        className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 disabled:opacity-50 transition-all shrink-0 cursor-pointer"
+                      >
+                        {testingConnection ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            <span>Testing...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Send className="w-3.5 h-3.5" />
+                            <span>Send Twilio Test</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {!isTwilioConfigured && (
+                      <p className="text-[10px] text-amber-600 italic">
+                        * Please fill and save Twilio Account SID, Auth Token &amp; Sender Number above first.
+                      </p>
+                    )}
+
+                    {testResult && (
+                      <div
+                        className={`p-3 rounded-2xl border text-xs font-semibold flex items-start gap-2 ${
+                          testResult.success
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                            : "bg-red-50 border-red-200 text-red-800"
+                        }`}
+                      >
+                        {testResult.success ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                        )}
+                        <span className="whitespace-pre-line leading-relaxed">{testResult.message}</span>
+                      </div>
+                    )}
+                  </form>
+                </div>
+              </div>
+
+              {/* Right Column: Twilio Status & Guide (5 Cols) */}
+              <div className="lg:col-span-5 space-y-5">
+                <div className="bg-gradient-to-br from-gray-900 to-[#140b24] text-white p-5 rounded-3xl border border-purple-900/60 shadow-xl space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] uppercase tracking-wider text-gray-400 font-bold">
+                      Twilio Connection Status
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        isTwilioConfigured
+                          ? "bg-purple-500/20 text-purple-300 border border-purple-500/40"
+                          : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                      }`}
+                    >
+                      {isTwilioConfigured ? "🟣 Active & Ready" : "⚠️ Incomplete Keys"}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2 pt-1 border-t border-gray-800">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-gray-400">Storage Layer:</span>
+                      <span className="text-purple-300 font-mono font-semibold">MongoDB (No .env)</span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-gray-400">Account SID:</span>
+                      <span className="font-mono text-gray-200">
+                        {twilioAccountSid ? `${twilioAccountSid.slice(0, 4)}••••${twilioAccountSid.slice(-4)}` : "Not set"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-gray-400">Auth Token:</span>
+                      <span className="font-mono text-gray-200">
+                        {twilioAuthToken ? "•••••••••••• (Saved)" : "Not set"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-gray-400">Sender Number:</span>
+                      <span className="font-mono text-gray-200">
+                        {twilioWhatsAppNumber || "Not set"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-purple-50/80 border border-purple-200 rounded-3xl p-5 space-y-3 text-gray-800">
+                  <div className="flex items-center gap-2 text-purple-900 font-bold text-xs">
+                    <HelpCircle className="w-4 h-4 text-purple-700" />
+                    <span>How to Setup Twilio WhatsApp API in 4 Steps</span>
+                  </div>
+                  <ol className="space-y-2 text-[11px] text-gray-700 list-decimal pl-4 leading-relaxed">
+                    <li>
+                      Log in to{" "}
+                      <a
+                        href="https://console.twilio.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-purple-900 underline inline-flex items-center gap-0.5"
+                      >
+                        <span>console.twilio.com</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>{" "}
+                      and copy your <strong>Account SID</strong> and <strong>Auth Token</strong> from the dashboard.
+                    </li>
+                    <li>
+                      Go to <strong>Messaging &gt; Try it out &gt; Send a WhatsApp message</strong> (Sandbox) or <strong>Senders &gt; WhatsApp Senders</strong>.
+                    </li>
+                    <li>
+                      Copy your Twilio WhatsApp number (e.g. <code>whatsapp:+14155238886</code>) and paste all 3 values on the left.
+                    </li>
+                    <li>
+                      Click <strong>Save Twilio WhatsApp Configuration</strong> — everything is saved in MongoDB with zero <code>.env</code> edits.
+                    </li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ── META CLOUD API CONFIG PANEL ── */}
+          {apiProviderTab === "meta" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Left Column: API Credentials Form (7 Cols) */}
           <div className="lg:col-span-7 space-y-6">
             <div className="bg-white p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl border border-gray-200 shadow-2xs space-y-4 sm:space-y-5">
@@ -1200,6 +1795,8 @@ export default function WhatsAppCenter({
             </div>
           </div>
         </div>
+          )}
+        </div>
       )}
 
       {/* ── View Log Details Modal ── */}
@@ -1231,6 +1828,10 @@ export default function WhatsAppCenter({
               <div className="flex justify-between">
                 <span className="text-gray-500">Channel:</span>
                 <strong className="text-gray-900">{viewLogDetail.channel}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Template Category:</span>
+                <strong className="text-gray-900">{viewLogDetail.templateCategory || "Custom"}</strong>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-500">Status:</span>

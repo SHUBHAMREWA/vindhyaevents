@@ -8,11 +8,18 @@ export interface SendWhatsAppParams {
   templateLanguage?: string;
 }
 
+export interface SendTwilioWhatsAppParams {
+  to: string; // Recipient phone number
+  messageText: string;
+  contentSid?: string; // Optional Twilio Content Template SID (HX...)
+  contentVariables?: Record<string, string>;
+}
+
 export interface WhatsAppSendResult {
   success: boolean;
   messageId?: string;
   error?: string;
-  channel: "Meta-Cloud-API" | "WhatsApp-Web-Direct";
+  channel: "Meta-Cloud-API" | "Twilio-API" | "WhatsApp-Web-Direct";
 }
 
 /**
@@ -135,6 +142,129 @@ export async function sendMetaWhatsAppMessage({
       success: false,
       channel: "Meta-Cloud-API",
       error: error.message || "Failed to contact Meta WhatsApp API",
+    };
+  }
+}
+
+/**
+ * Formats a sender number into Twilio's `whatsapp:+<digits>` format.
+ */
+function formatTwilioWhatsAppAddress(rawNumber: string): string {
+  const trimmed = (rawNumber || "").trim();
+  if (!trimmed) return "";
+  if (trimmed.toLowerCase().startsWith("whatsapp:")) {
+    const numPart = trimmed.slice(9).trim();
+    const normalized = normalizePhoneNumber(numPart);
+    return normalized ? `whatsapp:+${normalized}` : "";
+  }
+  const normalized = normalizePhoneNumber(trimmed);
+  return normalized ? `whatsapp:+${normalized}` : "";
+}
+
+/**
+ * Sends a WhatsApp message via Twilio Programmable Messaging API.
+ * Credentials are read directly from MongoDB SiteSetting (no .env required).
+ */
+export async function sendTwilioWhatsAppMessage({
+  to,
+  messageText,
+  contentSid,
+  contentVariables,
+}: SendTwilioWhatsAppParams): Promise<WhatsAppSendResult> {
+  const cleanTo = normalizePhoneNumber(to);
+  if (!cleanTo || cleanTo.length < 10) {
+    return {
+      success: false,
+      channel: "Twilio-API",
+      error: "Invalid recipient phone number provided.",
+    };
+  }
+
+  let accountSid = "";
+  let authToken = "";
+  let fromNumber = "";
+
+  try {
+    await connectToDatabase();
+    const settings: any = await SiteSetting.findOne().lean();
+    if (settings?.twilioAccountSid?.trim()) {
+      accountSid = settings.twilioAccountSid.trim();
+    }
+    if (settings?.twilioAuthToken?.trim()) {
+      authToken = settings.twilioAuthToken.trim();
+    }
+    if (settings?.twilioWhatsAppNumber?.trim()) {
+      fromNumber = settings.twilioWhatsAppNumber.trim();
+    }
+  } catch (err) {
+    console.error("Failed to fetch Twilio credentials from database:", err);
+  }
+
+  if (!accountSid || !authToken || !fromNumber) {
+    return {
+      success: false,
+      channel: "Twilio-API",
+      error:
+        "Twilio WhatsApp API credentials (Account SID, Auth Token, or Twilio WhatsApp Number) are not configured. Please add them in the 'API Config' tab in your Admin Dashboard.",
+    };
+  }
+
+  const formattedFrom = formatTwilioWhatsAppAddress(fromNumber);
+  if (!formattedFrom) {
+    return {
+      success: false,
+      channel: "Twilio-API",
+      error: "Invalid Twilio WhatsApp sender number configured in database.",
+    };
+  }
+
+  try {
+    const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`;
+    const authHeader = Buffer.from(`${accountSid}:${authToken}`).toString("base64");
+
+    const params = new URLSearchParams();
+    params.append("To", `whatsapp:+${cleanTo}`);
+    params.append("From", formattedFrom);
+
+    if (contentSid && contentSid.trim()) {
+      params.append("ContentSid", contentSid.trim());
+      if (contentVariables && Object.keys(contentVariables).length > 0) {
+        params.append("ContentVariables", JSON.stringify(contentVariables));
+      }
+    } else {
+      params.append("Body", messageText);
+    }
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${authHeader}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: params.toString(),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok || data.error_code || !data.sid) {
+      const errMsg = data.message || `Twilio API error (status ${res.status})`;
+      return {
+        success: false,
+        channel: "Twilio-API",
+        error: errMsg,
+      };
+    }
+
+    return {
+      success: true,
+      channel: "Twilio-API",
+      messageId: data.sid,
+    };
+  } catch (error: any) {
+    return {
+      success: false,
+      channel: "Twilio-API",
+      error: error.message || "Failed to contact Twilio WhatsApp API",
     };
   }
 }

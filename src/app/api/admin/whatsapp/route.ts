@@ -4,6 +4,7 @@ import { WhatsAppLog } from "@/lib/models/WhatsAppLog";
 import { getAdminFromRequest } from "@/lib/auth";
 import {
   sendMetaWhatsAppMessage,
+  sendTwilioWhatsAppMessage,
   generateDirectWhatsAppUrl,
   normalizePhoneNumber,
 } from "@/lib/whatsapp";
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get("status");
     const channel = searchParams.get("channel");
     const messageType = searchParams.get("messageType");
+    const templateCategory = searchParams.get("templateCategory");
 
     const query: any = {};
 
@@ -37,6 +39,7 @@ export async function GET(req: NextRequest) {
     if (status && status !== "all") query.status = status;
     if (channel && channel !== "all") query.channel = channel;
     if (messageType && messageType !== "all") query.messageType = messageType;
+    if (templateCategory && templateCategory !== "all") query.templateCategory = templateCategory;
 
     const logs = await WhatsAppLog.find(query).sort({ sentAt: -1 }).limit(200).lean();
     return NextResponse.json({ success: true, logs });
@@ -58,9 +61,11 @@ export async function POST(req: NextRequest) {
     const {
       recipients, // Array of { phone: string, name?: string, customerId?: string, bookingId?: string }
       messageText,
-      channel = "Meta-Cloud-API", // "Meta-Cloud-API" | "WhatsApp-Web-Direct"
+      channel = "Meta-Cloud-API", // "Meta-Cloud-API" | "Twilio-API" | "WhatsApp-Web-Direct"
       messageType = "Custom",
+      templateCategory = "Custom", // "Utility" | "Marketing" | "Custom"
       templateName,
+      twilioContentSid,
     } = body;
 
     if (!Array.isArray(recipients) || recipients.length === 0) {
@@ -70,7 +75,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!messageText?.trim() && !templateName) {
+    if (!messageText?.trim() && !templateName && !twilioContentSid?.trim()) {
       return NextResponse.json(
         { success: false, message: "Message content or template is required." },
         { status: 400 }
@@ -98,6 +103,7 @@ export async function POST(req: NextRequest) {
           customerId: r.customerId,
           bookingId: r.bookingId,
           messageType,
+          templateCategory,
           channel: "WhatsApp-Web-Direct",
           messageText: personalizedText,
           status: "Sent",
@@ -111,6 +117,41 @@ export async function POST(req: NextRequest) {
           success: true,
           channel: "WhatsApp-Web-Direct",
           directUrl: waUrl,
+          logId: logEntry._id,
+        });
+      } else if (channel === "Twilio-API") {
+        // Twilio Programmable Messaging WhatsApp API
+        const trimmedSid = twilioContentSid?.trim();
+        const apiRes = await sendTwilioWhatsAppMessage({
+          to: cleanPhone,
+          messageText: personalizedText,
+          contentSid: trimmedSid || undefined,
+          contentVariables: trimmedSid ? { "1": recipientName } : undefined,
+        });
+
+        const logEntry = await WhatsAppLog.create({
+          recipientPhone: cleanPhone,
+          recipientName,
+          customerId: r.customerId,
+          bookingId: r.bookingId,
+          messageType,
+          templateCategory,
+          channel: "Twilio-API",
+          messageText: personalizedText || `[Twilio Content Template: ${trimmedSid}]`,
+          status: apiRes.success ? "Sent" : "Failed",
+          metaMessageId: apiRes.messageId || "",
+          errorReason: apiRes.error || "",
+          sentByAdminName: adminName,
+          sentAt: new Date(),
+        });
+
+        results.push({
+          phone: cleanPhone,
+          name: recipientName,
+          success: apiRes.success,
+          channel: "Twilio-API",
+          messageId: apiRes.messageId,
+          error: apiRes.error,
           logId: logEntry._id,
         });
       } else {
@@ -127,6 +168,7 @@ export async function POST(req: NextRequest) {
           customerId: r.customerId,
           bookingId: r.bookingId,
           messageType,
+          templateCategory,
           channel: "Meta-Cloud-API",
           messageText: personalizedText,
           status: apiRes.success ? "Sent" : "Failed",

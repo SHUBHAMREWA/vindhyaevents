@@ -43,11 +43,21 @@ export async function GET() {
         ? rawMap
         : DEFAULT_SITE_SETTINGS.googleMapUrl;
 
+    const {
+      whatsAppAccessToken: _waToken,
+      whatsAppPhoneNumberId: _waPhoneId,
+      whatsAppBusinessAccountId: _waBizId,
+      twilioAccountSid: _twSid,
+      twilioAuthToken: _twToken,
+      twilioWhatsAppNumber: _twNum,
+      ...publicSettings
+    } = settings;
+
     return NextResponse.json({
       success: true,
       settings: {
         ...DEFAULT_SITE_SETTINGS,
-        ...settings,
+        ...publicSettings,
         primaryPhone,
         whatsAppNumber,
         primaryEmail,
