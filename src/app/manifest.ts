@@ -44,6 +44,13 @@ export default function manifest(): MetadataRoute.Manifest {
         url: "/blog",
         icons: [{ src: "/icons/icon-192x192.png", sizes: "192x192" }],
       },
+      {
+        name: "Admin Portal Login",
+        short_name: "Admin",
+        description: "Sign in to the RIWAJ Admin Dashboard & CRM",
+        url: "/login",
+        icons: [{ src: "/icons/icon-192x192.png", sizes: "192x192" }],
+      },
     ],
     icons: [
       {
