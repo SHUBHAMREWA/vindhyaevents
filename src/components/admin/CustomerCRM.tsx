@@ -33,7 +33,10 @@ import {
   Copy,
   Check,
   ArrowRight,
+  FileSpreadsheet,
+  AlertCircle,
 } from "lucide-react";
+import * as XLSX from "xlsx";
 import { compressImageToWebP } from "@/lib/imageCompression";
 import { INDIAN_STATES_AND_CITIES, INDIAN_STATES } from "@/lib/indianLocations";
 
@@ -143,6 +146,19 @@ export default function CustomerCRM({
   const [tierFilter, setTierFilter] = useState("all");
   const [professionFilter, setProfessionFilter] = useState("all");
   const [birthMonthFilter, setBirthMonthFilter] = useState("all");
+
+  // Import / Export notifications & modal state
+  const [crmNotice, setCrmNotice] = useState<{
+    type: "success" | "info" | "error";
+    title: string;
+    details: string;
+  } | null>(null);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importFileName, setImportFileName] = useState("");
+  const [parsedImportRows, setParsedImportRows] = useState<any[]>([]);
+  const [importParseError, setImportParseError] = useState("");
+  const [importLoading, setImportLoading] = useState(false);
+  const importFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Selection for bulk actions
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<string[]>([]);
@@ -473,6 +489,23 @@ export default function CustomerCRM({
     }
   };
 
+  const buildExportRows = (dataToExport: CustomerData[]) => {
+    return dataToExport.map((c) => ({
+      Name: c.name,
+      Phone: c.phone,
+      WhatsApp: c.whatsappNumber || c.phone,
+      Email: c.email || "",
+      Tier: c.customerTier,
+      Professions: (c.professions || []).join(", "),
+      City: c.locations?.[0]?.city || "",
+      State: c.locations?.[0]?.state || "",
+      Address: c.locations?.[0]?.address || "",
+      Age: c.age || "",
+      Bookings: c.totalBookingsCount || 0,
+      "Total Spent": `₹${(c.totalSpent || 0).toLocaleString()}`,
+    }));
+  };
+
   // Export filtered customers to CSV
   const handleExportCSV = () => {
     const dataToExport = selectedCustomerIds.length > 0
@@ -484,28 +517,184 @@ export default function CustomerCRM({
       return;
     }
 
-    const headers = ["Name", "Phone", "WhatsApp", "Email", "Tier", "Professions", "City", "Age", "Bookings", "Total Spent"];
-    const rows = dataToExport.map((c) => [
-      `"${c.name}"`,
-      `"${c.phone}"`,
-      `"${c.whatsappNumber || c.phone}"`,
-      `"${c.email || ""}"`,
-      `"${c.customerTier}"`,
-      `"${(c.professions || []).join(", ")}"`,
-      `"${c.locations?.[0]?.city || ""}"`,
-      `"${c.age || ""}"`,
-      `"${c.totalBookingsCount || 0}"`,
-      `"₹${(c.totalSpent || 0).toLocaleString()}"`,
-    ]);
-
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
+    const exportRows = buildExportRows(dataToExport);
+    const worksheet = XLSX.utils.json_to_sheet(exportRows);
+    const csvOutput = XLSX.utils.sheet_to_csv(worksheet);
+    const blob = new Blob(["\uFEFF" + csvOutput], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `riwaj_customers_${new Date().toISOString().split("T")[0]}.csv`);
+    link.href = url;
+    const filename = `riwaj_customers_${new Date().toISOString().split("T")[0]}.csv`;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+
+    setCrmNotice({
+      type: "info",
+      title: `CSV Exported (${dataToExport.length} customer${dataToExport.length > 1 ? "s" : ""})`,
+      details: `File: ${filename} • Format: UTF-8 CSV (.csv) with columns: Name, Phone, WhatsApp, Email, Tier, Professions, City, State, Address, Age, Bookings, Total Spent.`,
+    });
+  };
+
+  // Export filtered customers to Excel (.xlsx)
+  const handleExportExcel = () => {
+    const dataToExport = selectedCustomerIds.length > 0
+      ? filteredCustomers.filter((c) => selectedCustomerIds.includes(c._id!))
+      : filteredCustomers;
+
+    if (dataToExport.length === 0) {
+      alert("No customer data to export.");
+      return;
+    }
+
+    const exportRows = buildExportRows(dataToExport);
+    const worksheet = XLSX.utils.json_to_sheet(exportRows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Customers");
+    const filename = `riwaj_customers_${new Date().toISOString().split("T")[0]}.xlsx`;
+    XLSX.writeFile(workbook, filename);
+
+    setCrmNotice({
+      type: "info",
+      title: `Excel Exported (${dataToExport.length} customer${dataToExport.length > 1 ? "s" : ""})`,
+      details: `File: ${filename} • Format: Microsoft Excel (.xlsx) Sheet "Customers" with columns: Name, Phone, WhatsApp, Email, Tier, Professions, City, State, Address, Age, Bookings, Total Spent.`,
+    });
+  };
+
+  // Download sample template for Import
+  const handleDownloadSampleTemplate = (format: "csv" | "xlsx") => {
+    const sampleData = [
+      {
+        Name: "Rahul Sharma",
+        Phone: "9893518332",
+        WhatsApp: "9893518332",
+        Email: "rahul@example.com",
+        Tier: "High-Value",
+        Professions: "Businessman, Real Estate / Builder",
+        City: "Rewa",
+        State: "Madhya Pradesh",
+        Address: "Civil Lines, Rewa (Optional)",
+        Notes: "VIP wedding inquiry",
+      },
+      {
+        Name: "Priya Verma",
+        Phone: "9826012345",
+        WhatsApp: "",
+        Email: "",
+        Tier: "Mid-Level",
+        Professions: "Doctor",
+        City: "Satna",
+        State: "Madhya Pradesh",
+        Address: "",
+        Notes: "Only Name & Phone are compulsory",
+      },
+    ];
+    const worksheet = XLSX.utils.json_to_sheet(sampleData);
+    if (format === "csv") {
+      const csvOutput = XLSX.utils.sheet_to_csv(worksheet);
+      const blob = new Blob(["\uFEFF" + csvOutput], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "riwaj_customer_import_sample.csv";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } else {
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Customers");
+      XLSX.writeFile(workbook, "riwaj_customer_import_sample.xlsx");
+    }
+  };
+
+  // Parse uploaded CSV or Excel file
+  const handleImportFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setImportFileName(file.name);
+    setImportParseError("");
+    setParsedImportRows([]);
+
+    try {
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: "array" });
+      const firstSheetName = workbook.SheetNames[0];
+      if (!firstSheetName) {
+        setImportParseError("No worksheet found inside the uploaded file.");
+        return;
+      }
+      const worksheet = workbook.Sheets[firstSheetName];
+      const rawJson = XLSX.utils.sheet_to_json<Record<string, any>>(worksheet, { defval: "" });
+
+      if (rawJson.length === 0) {
+        setImportParseError("The uploaded file is empty. Please add at least one customer row.");
+        return;
+      }
+
+      // Normalize flexible column headers (case-insensitive)
+      const normalized = rawJson.map((row) => {
+        const getField = (keys: string[]) => {
+          for (const k of Object.keys(row)) {
+            const cleanKey = k.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+            if (keys.includes(cleanKey)) return String(row[k] ?? "").trim();
+          }
+          return "";
+        };
+
+        return {
+          name: getField(["name", "customername", "fullname", "clientname"]),
+          phone: getField(["phone", "phonenumber", "mobile", "mobilenumber", "contact"]),
+          whatsappNumber: getField(["whatsapp", "whatsappnumber", "wanumber"]),
+          email: getField(["email", "emailaddress", "mail"]),
+          customerTier: getField(["tier", "customertier", "category"]) || "Mid-Level",
+          professions: getField(["professions", "profession", "occupation"]),
+          city: getField(["city", "town"]),
+          state: getField(["state"]),
+          address: getField(["address", "streetaddress", "fulladdress", "location"]),
+          notes: getField(["notes", "note", "remarks"]),
+        };
+      });
+
+      setParsedImportRows(normalized);
+    } catch (err: any) {
+      setImportParseError(err.message || "Failed to read file. Please upload a valid .csv, .xlsx, or .xls file.");
+    }
+  };
+
+  // Submit parsed rows to bulk import API
+  const handleConfirmImport = async () => {
+    if (parsedImportRows.length === 0) return;
+    setImportLoading(true);
+    try {
+      const res = await fetch("/api/admin/customers/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customers: parsedImportRows }),
+      });
+      const data = await res.json();
+      setImportLoading(false);
+
+      if (data.success) {
+        setShowImportModal(false);
+        setParsedImportRows([]);
+        setImportFileName("");
+        onRefresh();
+        setCrmNotice({
+          type: "success",
+          title: "Customers Imported Successfully!",
+          details: data.message,
+        });
+      } else {
+        setImportParseError(data.message || "Failed to import customers.");
+      }
+    } catch (err: any) {
+      setImportLoading(false);
+      setImportParseError(err.message || "Network error during import.");
+    }
   };
 
   // Bulk WhatsApp trigger
@@ -571,21 +760,73 @@ export default function CustomerCRM({
           </div>
 
           <button
+            type="button"
+            onClick={() => {
+              setParsedImportRows([]);
+              setImportFileName("");
+              setImportParseError("");
+              setShowImportModal(true);
+            }}
+            className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 font-bold text-xs hover:bg-indigo-100 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Import CSV / Excel</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportCSV}
-            className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl border border-gray-200 text-gray-700 font-bold text-xs hover:bg-gray-50 flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
+            className="flex-1 sm:flex-none px-3 py-2 rounded-xl border border-gray-200 text-gray-700 font-bold text-xs hover:bg-gray-50 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+            title="Export customers as CSV"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
           </button>
           <button
+            type="button"
+            onClick={handleExportExcel}
+            className="flex-1 sm:flex-none px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 font-bold text-xs hover:bg-emerald-100 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+            title="Export customers as Excel (.xlsx)"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <span>Export Excel</span>
+          </button>
+          <button
             onClick={handleAddNew}
-            className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 text-white font-bold text-xs shadow-md shadow-rose-200 hover:opacity-95 flex items-center justify-center gap-1.5 transition-all"
+            className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 text-white font-bold text-xs shadow-md shadow-rose-200 hover:opacity-95 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>+ Add New Customer</span>
           </button>
         </div>
       </div>
+
+      {/* Export / Import Format Notification Banner */}
+      {crmNotice && (
+        <div
+          className={`p-3.5 rounded-2xl border text-xs flex items-start justify-between gap-3 ${
+            crmNotice.type === "success"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+              : crmNotice.type === "error"
+              ? "bg-red-50 border-red-200 text-red-900"
+              : "bg-blue-50 border-blue-200 text-blue-900"
+          }`}
+        >
+          <div className="flex items-start gap-2.5">
+            <CheckCircle className="w-4 h-4 shrink-0 mt-0.5 text-current" />
+            <div>
+              <p className="font-bold">{crmNotice.title}</p>
+              <p className="text-[11px] opacity-90 mt-0.5 leading-relaxed">{crmNotice.details}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCrmNotice(null)}
+            className="p-1 rounded-lg hover:bg-black/5 shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Filter Toolbar */}
       <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-2xs space-y-3">
@@ -2448,10 +2689,9 @@ export default function CustomerCRM({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-600 mb-1">Full Street Address</label>
+                          <label className="block text-[11px] font-bold text-slate-600 mb-1">Full Street Address (Optional)</label>
                           <input
                             type="text"
-                            required
                             value={loc.address}
                             onChange={(e) => {
                               const updated = [...editingCustomer.locations];
@@ -2808,6 +3048,178 @@ export default function CustomerCRM({
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Import CSV / Excel Modal ── */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto text-xs space-y-4">
+            <button
+              type="button"
+              onClick={() => setShowImportModal(false)}
+              className="absolute right-4 top-4 w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-2.5 pr-8">
+              <span className="p-2.5 rounded-2xl bg-indigo-50 text-indigo-600">
+                <FileSpreadsheet className="w-5 h-5" />
+              </span>
+              <div>
+                <h3 className="font-serif font-bold text-lg text-gray-900">
+                  Import Customers from CSV or Excel
+                </h3>
+                <p className="text-[11px] text-gray-500">
+                  Bulk upload client contacts directly into your CRM database (.csv, .xlsx, .xls)
+                </p>
+              </div>
+            </div>
+
+            {/* Required File Format Instructions */}
+            <div className="p-4 bg-amber-50/80 border border-amber-200 rounded-2xl space-y-2.5 text-amber-950">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-xs flex items-center gap-1.5">
+                  <FileText className="w-4 h-4 text-amber-700" />
+                  <span>Required Import File Format Guide</span>
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadSampleTemplate("xlsx")}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] flex items-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Sample Excel (.xlsx)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadSampleTemplate("csv")}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 font-bold text-[10px] flex items-center gap-1 cursor-pointer"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Sample CSV</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                <div className="p-2.5 bg-white/80 rounded-xl border border-amber-200/80">
+                  <p className="font-bold text-rose-700 mb-1">Compulsory Columns (Zaroori):</p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-gray-700">
+                    <li><strong>Name</strong> (Customer full name)</li>
+                    <li><strong>Phone</strong> (10-digit mobile number)</li>
+                  </ul>
+                </div>
+                <div className="p-2.5 bg-white/80 rounded-xl border border-amber-200/80">
+                  <p className="font-bold text-gray-800 mb-1">Optional Columns (Address zaroori nahi):</p>
+                  <p className="text-gray-600 leading-relaxed">
+                    <code>WhatsApp</code>, <code>Email</code>, <code>Tier</code> (High-Value / Mid-Level / Budget), <code>Professions</code>, <code>City</code>, <code>State</code>, <code>Address</code>, <code>Notes</code>
+                  </p>
+                </div>
+              </div>
+              <p className="text-[10px] text-amber-800">
+                * Duplicate phone numbers already in CRM will be automatically skipped. First row must contain column headers.
+              </p>
+            </div>
+
+            {/* File Picker */}
+            <div className="border-2 border-dashed border-indigo-200 rounded-2xl p-5 text-center bg-indigo-50/30 hover:bg-indigo-50/60 transition-colors">
+              <input
+                ref={importFileInputRef}
+                type="file"
+                accept=".csv,.xlsx,.xls"
+                onChange={handleImportFileSelect}
+                className="hidden"
+              />
+              <Upload className="w-7 h-7 text-indigo-500 mx-auto mb-2" />
+              <p className="font-bold text-gray-800 text-xs">
+                {importFileName ? `Selected: ${importFileName}` : "Choose a .CSV or Excel (.XLSX / .XLS) file"}
+              </p>
+              <button
+                type="button"
+                onClick={() => importFileInputRef.current?.click()}
+                className="mt-2.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer"
+              >
+                {importFileName ? "Change File" : "Browse CSV / Excel File"}
+              </button>
+            </div>
+
+            {importParseError && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-800 font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                <span>{importParseError}</span>
+              </div>
+            )}
+
+            {/* Preview Parsed Rows */}
+            {parsedImportRows.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-gray-800">
+                    Preview ({parsedImportRows.length} rows detected — showing first 5):
+                  </span>
+                  <span className="text-[11px] font-semibold text-emerald-700">
+                    Valid (Name + Phone):{" "}
+                    {parsedImportRows.filter((r) => r.name && String(r.phone).replace(/[^0-9]/g, "").length >= 10).length}
+                  </span>
+                </div>
+                <div className="overflow-x-auto border border-gray-200 rounded-xl">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold">
+                      <tr>
+                        <th className="py-2 px-3">Name *</th>
+                        <th className="py-2 px-3">Phone *</th>
+                        <th className="py-2 px-3">Tier</th>
+                        <th className="py-2 px-3">City</th>
+                        <th className="py-2 px-3">Address (Opt.)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {parsedImportRows.slice(0, 5).map((r, i) => (
+                        <tr key={i} className={!r.name || !r.phone ? "bg-red-50/60" : ""}>
+                          <td className="py-1.5 px-3 font-semibold">{r.name || <span className="text-red-600">Missing</span>}</td>
+                          <td className="py-1.5 px-3 font-mono">{r.phone || <span className="text-red-600">Missing</span>}</td>
+                          <td className="py-1.5 px-3">{r.customerTier}</td>
+                          <td className="py-1.5 px-3">{r.city || "-"}</td>
+                          <td className="py-1.5 px-3 truncate max-w-[140px]">{r.address || "-"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+              <button
+                type="button"
+                onClick={() => setShowImportModal(false)}
+                className="px-4 py-2 rounded-xl border border-gray-200 text-gray-700 font-bold hover:bg-gray-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmImport}
+                disabled={importLoading || parsedImportRows.length === 0}
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold shadow-sm hover:opacity-95 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+              >
+                {importLoading ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    <span>Importing...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Import {parsedImportRows.length} Row(s)</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

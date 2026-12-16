@@ -154,6 +154,8 @@ export default function AdminDashboardPage() {
   >("inquiries");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [refreshingData, setRefreshingData] = useState(false);
+  const [refreshDone, setRefreshDone] = useState(false);
   const [adminUser, setAdminUser] = useState<any>(null);
   const [websiteSettingsOpen, setWebsiteSettingsOpen] = useState(true);
 
@@ -455,6 +457,39 @@ export default function AdminDashboardPage() {
       if (data.success) setAdmins(data.users || []);
     } catch (err) {
       console.error("Error fetching admins:", err);
+    }
+  };
+
+  const handleRefreshAllData = async () => {
+    if (refreshingData) return;
+    setRefreshingData(true);
+    setRefreshDone(false);
+    try {
+      await Promise.all([
+        fetchInquiries(),
+        fetchCustomers(),
+        fetchBookings(),
+        fetchWhatsAppLogs(),
+        fetchVendors(),
+        fetchWorks(),
+        fetchSubcategories(),
+        fetchServices(),
+        fetchBlogs(),
+        fetchGallery(),
+        fetchCatalogCount(),
+        fetchBillCount(),
+        fetchTestimonials(),
+        fetchTeam(),
+        fetchSettings(),
+        fetchAdmins(),
+      ]);
+      router.refresh();
+      setRefreshDone(true);
+      setTimeout(() => setRefreshDone(false), 2500);
+    } catch (err) {
+      console.error("Error refreshing dashboard data:", err);
+    } finally {
+      setRefreshingData(false);
     }
   };
 
@@ -1500,6 +1535,23 @@ export default function AdminDashboardPage() {
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={handleRefreshAllData}
+            disabled={refreshingData}
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+              refreshDone
+                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+            }`}
+            title="Refresh all dashboard data from database"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshingData ? "animate-spin text-rose-600" : refreshDone ? "text-emerald-600" : ""}`} />
+            <span className="hidden sm:inline">
+              {refreshingData ? "Refreshing..." : refreshDone ? "Refreshed!" : "Refresh Data"}
+            </span>
+          </button>
+
           <Link
             href="/"
             target="_blank"
