@@ -230,6 +230,9 @@ export default function Footer() {
               <Link href="/terms" className="hover:text-white transition-colors underline-offset-4 hover:underline py-1">
                 Terms of Service
               </Link>
+              <Link href="/login" className="hover:text-white transition-colors underline-offset-4 hover:underline py-1">
+                Admin Portal
+              </Link>
             </div>
           </div>
         </div>

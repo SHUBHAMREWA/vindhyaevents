@@ -36,8 +36,8 @@ function LoginForm() {
         return;
       }
 
-      router.push(callbackUrl);
-      router.refresh();
+      // Hard navigation ensures the newly set httpOnly cookie is sent cleanly in standalone PWA mode
+      window.location.assign(callbackUrl);
     } catch (err: unknown) {
       setError((err as Error).message || "An unexpected error occurred. Please try again.");
       setLoading(false);

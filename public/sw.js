@@ -1,6 +1,6 @@
 // RIWAJ (Vindhya Events) Progressive Web App Service Worker
-const CACHE_NAME = "riwaj-pwa-v4";
-const RUNTIME_CACHE = "riwaj-runtime-v4";
+const CACHE_NAME = "riwaj-pwa-v5";
+const RUNTIME_CACHE = "riwaj-runtime-v5";
 
 const PRECACHE_URLS = [
   "/",
@@ -10,7 +10,7 @@ const PRECACHE_URLS = [
   "/about",
   "/blog",
   "/offline",
-  "/manifest.json",
+  "/manifest.webmanifest",
   "/icons/icon-192x192.png",
   "/icons/icon-512x512.png",
   "/icons/badge-96x96.png",
@@ -54,6 +54,16 @@ self.addEventListener("fetch", (event) => {
 
   // Bypass non-GET requests (e.g. form POST, APIs)
   if (request.method !== "GET") return;
+
+  // Never intercept or cache auth, admin, or API routes (crucial for PWA admin login)
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith("/api/") ||
+      url.pathname.startsWith("/admin") ||
+      url.pathname.startsWith("/login"))
+  ) {
+    return;
+  }
 
   // 1. Navigation requests (HTML pages): Network-first with Cache fallback -> /offline
   if (request.mode === "navigate") {
