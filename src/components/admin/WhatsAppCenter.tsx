@@ -156,6 +156,42 @@ export default function WhatsAppCenter({
   const [testingConnection, setTestingConnection] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
 
+  // Synced Approved Twilio Templates
+  const [syncedTemplates, setSyncedTemplates] = useState<
+    {
+      sid: string;
+      name: string;
+      language: string;
+      category: TemplateCategory;
+      approvalStatus: string;
+      rejectionReason?: string;
+      body: string;
+    }[]
+  >([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [templatesError, setTemplatesError] = useState("");
+
+  const fetchSyncedTwilioTemplates = async () => {
+    setLoadingTemplates(true);
+    setTemplatesError("");
+    try {
+      const res = await fetch("/api/admin/whatsapp/templates");
+      const data = await res.json();
+      if (data.success) {
+        setSyncedTemplates(Array.isArray(data.templates) ? data.templates : []);
+      } else {
+        setSyncedTemplates([]);
+        if (data.configured) {
+          setTemplatesError(data.message || "Could not load Twilio templates.");
+        }
+      }
+    } catch (err: any) {
+      setTemplatesError(err.message || "Failed to fetch Twilio templates.");
+    } finally {
+      setLoadingTemplates(false);
+    }
+  };
+
   // Load existing API credentials from SiteSetting on component mount
   const fetchApiConfig = async () => {
     try {
@@ -169,6 +205,10 @@ export default function WhatsAppCenter({
         setTwilioAccountSid(data.settings.twilioAccountSid || "");
         setTwilioAuthToken(data.settings.twilioAuthToken || "");
         setTwilioWhatsAppNumber(data.settings.twilioWhatsAppNumber || "");
+
+        if (data.settings.twilioAccountSid && data.settings.twilioAuthToken) {
+          fetchSyncedTwilioTemplates();
+        }
       }
     } catch (err) {
       console.error("Failed to load WhatsApp API settings from database:", err);
@@ -817,25 +857,128 @@ export default function WhatsAppCenter({
               </div>
 
               {/* Filtered Templates in Active Category */}
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {PRESET_TEMPLATES.filter((t) => t.category === templateCategory).map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => handleSelectTemplate(tpl)}
-                    className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer ${
-                      selectedTemplateId === tpl.id
-                        ? templateCategory === "Utility"
-                          ? "border-indigo-500 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-300"
-                          : templateCategory === "Marketing"
-                          ? "border-rose-500 bg-rose-50 text-rose-800 ring-1 ring-rose-300"
-                          : "border-gray-500 bg-white text-gray-900 ring-1 ring-gray-300"
-                        : "border-gray-200 bg-white hover:bg-gray-100 text-gray-700"
-                    }`}
-                  >
-                    {tpl.label}
-                  </button>
-                ))}
+              {channel === "Twilio-API" && (
+                <div className="p-2.5 bg-white rounded-xl border border-purple-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-[11px] text-purple-900 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Approved Twilio WhatsApp Templates ({templateCategory})</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={fetchSyncedTwilioTemplates}
+                      disabled={loadingTemplates || !isTwilioConfigured}
+                      className="px-2 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-[10px] flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${loadingTemplates ? "animate-spin" : ""}`} />
+                      <span>{loadingTemplates ? "Syncing..." : "Sync from Twilio"}</span>
+                    </button>
+                  </div>
+
+                  {!isTwilioConfigured ? (
+                    <p className="text-[10px] text-amber-700">
+                      Add your Twilio Account SID &amp; Auth Token in <strong>API Config</strong> to auto-load your approved WhatsApp templates.
+                    </p>
+                  ) : templatesError ? (
+                    <p className="text-[10px] text-red-600">{templatesError}</p>
+                  ) : (() => {
+                    const approvedInCat = syncedTemplates.filter(
+                      (t) =>
+                        t.approvalStatus === "approved" &&
+                        (templateCategory === "Custom" || t.category === templateCategory)
+                    );
+                    const pendingOrOther = syncedTemplates.filter(
+                      (t) =>
+                        t.approvalStatus !== "approved" &&
+                        (templateCategory === "Custom" || t.category === templateCategory)
+                    );
+
+                    if (loadingTemplates && syncedTemplates.length === 0) {
+                      return <p className="text-[10px] text-gray-500">Fetching approved templates from Twilio...</p>;
+                    }
+
+                    return (
+                      <div className="space-y-2">
+                        {approvedInCat.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {approvedInCat.map((tpl) => (
+                              <button
+                                key={tpl.sid}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTemplateId(tpl.sid);
+                                  setTwilioContentSid(tpl.sid);
+                                  setTemplateCategory(tpl.category);
+                                  setMessageText((tpl.body || "").replace(/\{\{1\}\}/g, "{{name}}"));
+                                  setMessageType(tpl.category === "Utility" ? "Booking-Confirmation" : "Greeting");
+                                }}
+                                className={`px-2.5 py-1.5 rounded-xl border text-left text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                                  twilioContentSid === tpl.sid
+                                    ? "border-emerald-600 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-400"
+                                    : "border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50 text-gray-800"
+                                }`}
+                              >
+                                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                                <span>{tpl.name}</span>
+                                <span className="text-[9px] font-mono text-gray-500">({tpl.language})</span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-[10px] text-gray-500 italic">
+                            No approved <strong>{templateCategory}</strong> templates found on Twilio yet.
+                          </p>
+                        )}
+
+                        {pendingOrOther.length > 0 && (
+                          <div className="pt-1 border-t border-gray-100 flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] text-gray-400 font-semibold">Pending / Other:</span>
+                            {pendingOrOther.map((tpl) => (
+                              <span
+                                key={tpl.sid}
+                                title={tpl.rejectionReason || `Status: ${tpl.approvalStatus}`}
+                                className="px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-medium"
+                              >
+                                {tpl.name} ({tpl.approvalStatus})
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
+              <div className="space-y-1">
+                {channel === "Twilio-API" && (
+                  <span className="text-[10px] text-gray-400 font-semibold block">
+                    Local Draft Presets (for Sandbox / 24h free-form):
+                  </span>
+                )}
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {PRESET_TEMPLATES.filter((t) => t.category === templateCategory).map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => {
+                        handleSelectTemplate(tpl);
+                        setTwilioContentSid("");
+                      }}
+                      className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer ${
+                        selectedTemplateId === tpl.id && !twilioContentSid
+                          ? templateCategory === "Utility"
+                            ? "border-indigo-500 bg-indigo-50 text-indigo-800 ring-1 ring-indigo-300"
+                            : templateCategory === "Marketing"
+                            ? "border-rose-500 bg-rose-50 text-rose-800 ring-1 ring-rose-300"
+                            : "border-gray-500 bg-white text-gray-900 ring-1 ring-gray-300"
+                          : "border-gray-200 bg-white hover:bg-gray-100 text-gray-700"
+                      }`}
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Optional Twilio Content Template SID when Twilio-API is selected */}

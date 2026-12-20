@@ -715,26 +715,28 @@ export default function CustomerCRM({
   return (
     <div className="space-y-6">
       {/* Top Header & Actions */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
+      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-rose-50 text-rose-600">
+            <span className="p-2 rounded-xl bg-rose-50 text-rose-600 shrink-0">
               <Users className="w-5 h-5" />
             </span>
-            <h2 className="text-xl font-bold text-gray-900 font-serif">Customer Directory & CRM</h2>
+            <h2 className="text-lg sm:text-xl font-bold text-gray-900 font-serif">
+              Customer Directory &amp; CRM
+            </h2>
           </div>
           <p className="text-xs text-gray-500 mt-1">
-            Total {customers.length} registered clients • Profiles, professions, locations & WhatsApp broadcast
+            Total {customers.length} registered clients • Profiles, professions, locations &amp; WhatsApp broadcast
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto xl:justify-end">
           {/* Table / Grid View Switcher */}
-          <div className="flex items-center p-1 bg-gray-100 rounded-xl border border-gray-200">
+          <div className="flex items-center p-1 bg-gray-100 rounded-xl border border-gray-200 shrink-0">
             <button
               type="button"
               onClick={() => setViewMode("table")}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 viewMode === "table"
                   ? "bg-white text-rose-600 shadow-2xs"
                   : "text-gray-500 hover:text-gray-800"
@@ -747,7 +749,7 @@ export default function CustomerCRM({
             <button
               type="button"
               onClick={() => setViewMode("grid")}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 viewMode === "grid"
                   ? "bg-white text-rose-600 shadow-2xs"
                   : "text-gray-500 hover:text-gray-800"
@@ -767,35 +769,36 @@ export default function CustomerCRM({
               setImportParseError("");
               setShowImportModal(true);
             }}
-            className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 font-bold text-xs hover:bg-indigo-100 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+            className="px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 font-bold text-xs hover:bg-indigo-100 flex items-center justify-center gap-1.5 transition-colors shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5" />
+            <Upload className="w-3.5 h-3.5 shrink-0" />
             <span>Import CSV / Excel</span>
           </button>
           <button
             type="button"
             onClick={handleExportCSV}
-            className="flex-1 sm:flex-none px-3 py-2 rounded-xl border border-gray-200 text-gray-700 font-bold text-xs hover:bg-gray-50 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+            className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 font-bold text-xs hover:bg-gray-50 flex items-center justify-center gap-1.5 transition-colors shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
             title="Export customers as CSV"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5 shrink-0" />
             <span>Export CSV</span>
           </button>
           <button
             type="button"
             onClick={handleExportExcel}
-            className="flex-1 sm:flex-none px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 font-bold text-xs hover:bg-emerald-100 flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
+            className="px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 font-bold text-xs hover:bg-emerald-100 flex items-center justify-center gap-1.5 transition-colors shadow-2xs whitespace-nowrap shrink-0 cursor-pointer"
             title="Export customers as Excel (.xlsx)"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
             <span>Export Excel</span>
           </button>
           <button
+            type="button"
             onClick={handleAddNew}
-            className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 text-white font-bold text-xs shadow-md shadow-rose-200 hover:opacity-95 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+            className="w-full sm:w-auto px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 text-white font-bold text-xs shadow-md shadow-rose-200 hover:opacity-95 flex items-center justify-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>+ Add New Customer</span>
+            <Plus className="w-4 h-4 shrink-0" />
+            <span>Add New Customer</span>
           </button>
         </div>
       </div>
