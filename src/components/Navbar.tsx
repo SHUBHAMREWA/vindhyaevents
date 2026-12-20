@@ -15,6 +15,7 @@ import {
   Flower2,
   Palette,
   Phone,
+  ShieldCheck,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
@@ -1233,6 +1234,17 @@ export default function Navbar() {
                 }}
               >
                 Book Now
+              </button>
+
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  router.push("/login");
+                }}
+                className="w-full mt-2 px-6 py-3 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-800 font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4 text-rose-700" />
+                <span>Admin Login</span>
               </button>
             </div>
           </div>
