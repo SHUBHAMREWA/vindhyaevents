@@ -1068,7 +1068,10 @@ export default function WhatsAppCenter({
                 <div className="max-w-[90%] self-end bg-[#005c4b] text-white p-3 rounded-2xl rounded-tr-xs text-xs shadow-md space-y-1">
                   <p className="whitespace-pre-line leading-relaxed font-sans">
                     {messageText
-                      .replace(/\{\{name\}\}/gi, recipients[0]?.name || "Rajesh Singh")
+                      .replace(
+                        /\{\{name\}\}/gi,
+                        (recipients[0]?.name || "Rajesh Singh").trim().replace(/\s+ji\.?$/i, "").trim()
+                      )
                       .replace(/\{\{phone\}\}/gi, recipients[0]?.phone || "919893518332")}
                   </p>
                   <div className="flex items-center justify-end gap-1 text-[10px] text-emerald-200/80 pt-1">

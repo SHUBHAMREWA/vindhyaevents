@@ -35,6 +35,18 @@ export function normalizePhoneNumber(rawPhone: string): string {
 }
 
 /**
+ * Strips any trailing honorific "ji" (case-insensitive) from a recipient name
+ * to avoid duplicate "ji ji" in WhatsApp greetings/templates.
+ * E.g., 'Shubham Singh ji' -> 'Shubham Singh'
+ */
+export function stripTrailingJi(rawName: string): string {
+  return (rawName || "")
+    .trim()
+    .replace(/\s+ji\.?$/i, "")
+    .trim();
+}
+
+/**
  * Generates direct one-click WhatsApp link (Free, zero API tokens)
  */
 export function generateDirectWhatsAppUrl(phone: string, message: string): string {

@@ -7,6 +7,7 @@ import {
   sendTwilioWhatsAppMessage,
   generateDirectWhatsAppUrl,
   normalizePhoneNumber,
+  stripTrailingJi,
 } from "@/lib/whatsapp";
 
 export async function GET(req: NextRequest) {
@@ -88,10 +89,11 @@ export async function POST(req: NextRequest) {
     for (const r of recipients) {
       const cleanPhone = normalizePhoneNumber(r.phone);
       const recipientName = r.name || "Customer";
+      const templateRecipientName = stripTrailingJi(recipientName) || recipientName;
 
-      // Personalize message with dynamic placeholders if any
+      // Personalize message with dynamic placeholders if any (strip trailing "ji" to avoid double "ji ji")
       const personalizedText = (messageText || "")
-        .replace(/\{\{name\}\}/gi, recipientName)
+        .replace(/\{\{name\}\}/gi, templateRecipientName)
         .replace(/\{\{phone\}\}/gi, cleanPhone);
 
       if (channel === "WhatsApp-Web-Direct") {
@@ -126,7 +128,7 @@ export async function POST(req: NextRequest) {
           to: cleanPhone,
           messageText: personalizedText,
           contentSid: trimmedSid || undefined,
-          contentVariables: trimmedSid ? { "1": recipientName } : undefined,
+          contentVariables: trimmedSid ? { "1": templateRecipientName } : undefined,
         });
 
         const logEntry = await WhatsAppLog.create({
