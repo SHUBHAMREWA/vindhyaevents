@@ -7,7 +7,7 @@ export interface IWhatsAppLog extends Document {
   bookingId?: mongoose.Types.ObjectId;
   messageType: "Custom" | "Booking-Confirmation" | "Payment-Reminder" | "Greeting" | "Event-Update" | "Vendor-Roster";
   templateCategory?: "Utility" | "Marketing" | "Custom";
-  channel: "Meta-Cloud-API" | "Twilio-API" | "WhatsApp-Web-Direct";
+  channel: "Meta-Cloud-API" | "Twilio-API" | "PayPerWA-API" | "WhatsApp-Web-Direct";
   messageText: string;
   status: "Sent" | "Delivered" | "Read" | "Failed";
   metaMessageId?: string;
@@ -58,7 +58,7 @@ const WhatsAppLogSchema = new Schema<IWhatsAppLog>(
     },
     channel: {
       type: String,
-      enum: ["Meta-Cloud-API", "Twilio-API", "WhatsApp-Web-Direct"],
+      enum: ["Meta-Cloud-API", "Twilio-API", "PayPerWA-API", "WhatsApp-Web-Direct"],
       default: "Meta-Cloud-API",
       index: true,
     },

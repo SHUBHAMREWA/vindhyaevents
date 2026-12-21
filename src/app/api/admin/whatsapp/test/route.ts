@@ -3,6 +3,7 @@ import { getAdminFromRequest } from "@/lib/auth";
 import {
   sendMetaWhatsAppMessage,
   sendTwilioWhatsAppMessage,
+  sendPayPerWaMessage,
   normalizePhoneNumber,
 } from "@/lib/whatsapp";
 
@@ -23,11 +24,21 @@ export async function POST(req: NextRequest) {
     }
 
     const isTwilio = provider === "twilio";
-    const providerLabel = isTwilio ? "Twilio WhatsApp API" : "Meta WhatsApp Cloud API";
+    const isPayPerWa = provider === "payperwa";
+    const providerLabel = isTwilio
+      ? "Twilio WhatsApp API"
+      : isPayPerWa
+      ? "PayPerWA API"
+      : "Meta WhatsApp Cloud API";
     const testMessage = `Hello from RIWAJ Weddings & Events! 🎉\n\nYour ${providerLabel} credentials have been verified and connected successfully.\nTimestamp: ${new Date().toLocaleString("en-IN")}`;
 
     const result = isTwilio
       ? await sendTwilioWhatsAppMessage({
+          to: testPhone,
+          messageText: testMessage,
+        })
+      : isPayPerWa
+      ? await sendPayPerWaMessage({
           to: testPhone,
           messageText: testMessage,
         })

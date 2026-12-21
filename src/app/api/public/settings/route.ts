@@ -50,6 +50,9 @@ export async function GET() {
       twilioAccountSid: _twSid,
       twilioAuthToken: _twToken,
       twilioWhatsAppNumber: _twNum,
+      payPerWaApiKey: _ppwKey,
+      payPerWaChannelId: _ppwChan,
+      payPerWaBaseUrl: _ppwUrl,
       ...publicSettings
     } = settings;
 

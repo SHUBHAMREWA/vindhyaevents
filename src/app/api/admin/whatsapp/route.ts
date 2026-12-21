@@ -5,6 +5,7 @@ import { getAdminFromRequest } from "@/lib/auth";
 import {
   sendMetaWhatsAppMessage,
   sendTwilioWhatsAppMessage,
+  sendPayPerWaMessage,
   generateDirectWhatsAppUrl,
   normalizePhoneNumber,
   stripTrailingJi,
@@ -62,11 +63,12 @@ export async function POST(req: NextRequest) {
     const {
       recipients, // Array of { phone: string, name?: string, customerId?: string, bookingId?: string }
       messageText,
-      channel = "Meta-Cloud-API", // "Meta-Cloud-API" | "Twilio-API" | "WhatsApp-Web-Direct"
+      channel = "Meta-Cloud-API", // "Meta-Cloud-API" | "Twilio-API" | "PayPerWA-API" | "WhatsApp-Web-Direct"
       messageType = "Custom",
       templateCategory = "Custom", // "Utility" | "Marketing" | "Custom"
       templateName,
       twilioContentSid,
+      payPerWaTemplateName,
     } = body;
 
     if (!Array.isArray(recipients) || recipients.length === 0) {
@@ -152,6 +154,41 @@ export async function POST(req: NextRequest) {
           name: recipientName,
           success: apiRes.success,
           channel: "Twilio-API",
+          messageId: apiRes.messageId,
+          error: apiRes.error,
+          logId: logEntry._id,
+        });
+      } else if (channel === "PayPerWA-API") {
+        // PayPerWA REST API
+        const trimmedTemplate = (payPerWaTemplateName || templateName || "").trim();
+        const apiRes = await sendPayPerWaMessage({
+          to: cleanPhone,
+          messageText: personalizedText,
+          templateName: trimmedTemplate || undefined,
+          templateParameters: trimmedTemplate ? [templateRecipientName] : undefined,
+        });
+
+        const logEntry = await WhatsAppLog.create({
+          recipientPhone: cleanPhone,
+          recipientName,
+          customerId: r.customerId,
+          bookingId: r.bookingId,
+          messageType,
+          templateCategory,
+          channel: "PayPerWA-API",
+          messageText: personalizedText || `[PayPerWA Template: ${trimmedTemplate}]`,
+          status: apiRes.success ? "Sent" : "Failed",
+          metaMessageId: apiRes.messageId || "",
+          errorReason: apiRes.error || "",
+          sentByAdminName: adminName,
+          sentAt: new Date(),
+        });
+
+        results.push({
+          phone: cleanPhone,
+          name: recipientName,
+          success: apiRes.success,
+          channel: "PayPerWA-API",
           messageId: apiRes.messageId,
           error: apiRes.error,
           logId: logEntry._id,

@@ -15,11 +15,19 @@ export interface SendTwilioWhatsAppParams {
   contentVariables?: Record<string, string>;
 }
 
+export interface SendPayPerWaParams {
+  to: string; // Recipient phone number
+  messageText: string;
+  templateName?: string;
+  templateLanguage?: string;
+  templateParameters?: string[];
+}
+
 export interface WhatsAppSendResult {
   success: boolean;
   messageId?: string;
   error?: string;
-  channel: "Meta-Cloud-API" | "Twilio-API" | "WhatsApp-Web-Direct";
+  channel: "Meta-Cloud-API" | "Twilio-API" | "PayPerWA-API" | "WhatsApp-Web-Direct";
 }
 
 /**
@@ -277,6 +285,117 @@ export async function sendTwilioWhatsAppMessage({
       success: false,
       channel: "Twilio-API",
       error: error.message || "Failed to contact Twilio WhatsApp API",
+    };
+  }
+}
+
+/**
+ * Sends a WhatsApp message via PayPerWA REST API.
+ * Credentials are read directly from MongoDB SiteSetting (no .env required).
+ */
+export async function sendPayPerWaMessage({
+  to,
+  messageText,
+  templateName,
+  templateLanguage = "en",
+  templateParameters,
+}: SendPayPerWaParams): Promise<WhatsAppSendResult> {
+  const cleanTo = normalizePhoneNumber(to);
+  if (!cleanTo || cleanTo.length < 10) {
+    return {
+      success: false,
+      channel: "PayPerWA-API",
+      error: "Invalid recipient phone number provided.",
+    };
+  }
+
+  let apiKey = "";
+  let channelId = "";
+  let baseUrl = "https://payperwa.com/api/v1";
+
+  try {
+    await connectToDatabase();
+    const settings: any = await SiteSetting.findOne().lean();
+    if (settings?.payPerWaApiKey?.trim()) {
+      apiKey = settings.payPerWaApiKey.trim();
+    }
+    if (settings?.payPerWaChannelId?.trim()) {
+      channelId = settings.payPerWaChannelId.trim();
+    }
+    if (settings?.payPerWaBaseUrl?.trim()) {
+      baseUrl = settings.payPerWaBaseUrl.trim().replace(/\/+$/, "");
+    }
+  } catch (err) {
+    console.error("Failed to fetch PayPerWA credentials from database:", err);
+  }
+
+  if (!apiKey) {
+    return {
+      success: false,
+      channel: "PayPerWA-API",
+      error:
+        "PayPerWA API Key is not configured. Please add it in the 'API Config' tab → PayPerWA API in your Admin Dashboard.",
+    };
+  }
+
+  try {
+    const endpoint = `${baseUrl}/messages/send`;
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    };
+    if (channelId) {
+      headers["X-Channel-Id"] = channelId;
+    }
+
+    const payload: Record<string, any> = templateName?.trim()
+      ? {
+          to: cleanTo,
+          type: "template",
+          template_name: templateName.trim(),
+          language: templateLanguage,
+          ...(templateParameters && templateParameters.length > 0
+            ? { parameters: templateParameters }
+            : {}),
+        }
+      : {
+          to: cleanTo,
+          type: "text",
+          text: messageText,
+          message: messageText,
+        };
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(payload),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok || data?.success === false || data?.error) {
+      const errMsg =
+        data?.message || data?.error?.message || data?.error || `PayPerWA API error (status ${res.status})`;
+      return {
+        success: false,
+        channel: "PayPerWA-API",
+        error: String(errMsg),
+      };
+    }
+
+    const messageId =
+      data?.message_id || data?.messageId || data?.id || data?.data?.message_id || data?.data?.id || "";
+
+    return {
+      success: true,
+      channel: "PayPerWA-API",
+      messageId: String(messageId),
+    };
+  } catch (error: any) {
+    return {
+      success: false,
+      channel: "PayPerWA-API",
+      error: error.message || "Failed to contact PayPerWA API",
     };
   }
 }

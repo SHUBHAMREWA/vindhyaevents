@@ -38,7 +38,7 @@ export interface WhatsAppLogData {
   bookingId?: string;
   messageType: string;
   templateCategory?: "Utility" | "Marketing" | "Custom";
-  channel: "Meta-Cloud-API" | "Twilio-API" | "WhatsApp-Web-Direct";
+  channel: "Meta-Cloud-API" | "Twilio-API" | "PayPerWA-API" | "WhatsApp-Web-Direct";
   messageText: string;
   status: "Sent" | "Delivered" | "Read" | "Failed";
   metaMessageId?: string;
@@ -130,7 +130,7 @@ export default function WhatsAppCenter({
   initialDefaultMsg,
 }: WhatsAppCenterProps) {
   const [activeSubTab, setActiveSubTab] = useState<"compose" | "history" | "api_config">("compose");
-  const [apiProviderTab, setApiProviderTab] = useState<"twilio" | "meta">("twilio");
+  const [apiProviderTab, setApiProviderTab] = useState<"twilio" | "payperwa" | "meta">("twilio");
 
   // Meta API Config states (Stored directly in MongoDB SiteSetting collection - no env file required!)
   const [phoneNumberId, setPhoneNumberId] = useState("");
@@ -150,6 +150,15 @@ export default function WhatsAppCenter({
   const [savingTwilioConfig, setSavingTwilioConfig] = useState(false);
   const [twilioSaveSuccessMsg, setTwilioSaveSuccessMsg] = useState("");
   const [twilioSaveErrorMsg, setTwilioSaveErrorMsg] = useState("");
+
+  // PayPerWA API Config states (Stored separately in MongoDB SiteSetting collection - no env file required!)
+  const [payPerWaApiKey, setPayPerWaApiKey] = useState("");
+  const [payPerWaChannelId, setPayPerWaChannelId] = useState("");
+  const [payPerWaBaseUrl, setPayPerWaBaseUrl] = useState("https://payperwa.com/api/v1");
+  const [showPayPerWaKey, setShowPayPerWaKey] = useState(false);
+  const [savingPayPerWaConfig, setSavingPayPerWaConfig] = useState(false);
+  const [payPerWaSaveSuccessMsg, setPayPerWaSaveSuccessMsg] = useState("");
+  const [payPerWaSaveErrorMsg, setPayPerWaSaveErrorMsg] = useState("");
 
   // Test connection states
   const [testPhoneNumber, setTestPhoneNumber] = useState("");
@@ -205,6 +214,9 @@ export default function WhatsAppCenter({
         setTwilioAccountSid(data.settings.twilioAccountSid || "");
         setTwilioAuthToken(data.settings.twilioAuthToken || "");
         setTwilioWhatsAppNumber(data.settings.twilioWhatsAppNumber || "");
+        setPayPerWaApiKey(data.settings.payPerWaApiKey || "");
+        setPayPerWaChannelId(data.settings.payPerWaChannelId || "");
+        setPayPerWaBaseUrl(data.settings.payPerWaBaseUrl || "https://payperwa.com/api/v1");
 
         if (data.settings.twilioAccountSid && data.settings.twilioAuthToken) {
           fetchSyncedTwilioTemplates();
@@ -223,6 +235,7 @@ export default function WhatsAppCenter({
   const isTwilioConfigured = Boolean(
     twilioAccountSid.trim() && twilioAuthToken.trim() && twilioWhatsAppNumber.trim()
   );
+  const isPayPerWaConfigured = Boolean(payPerWaApiKey.trim());
 
   // Save Meta API config directly to MongoDB database
   const handleSaveApiConfig = async (e: React.FormEvent) => {
@@ -291,8 +304,46 @@ export default function WhatsAppCenter({
     }
   };
 
+  // Save PayPerWA API config directly to MongoDB database (completely separate from Twilio & Meta)
+  const handleSavePayPerWaConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPayPerWaConfig(true);
+    setPayPerWaSaveSuccessMsg("");
+    setPayPerWaSaveErrorMsg("");
+
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          payPerWaApiKey: payPerWaApiKey.trim(),
+          payPerWaChannelId: payPerWaChannelId.trim(),
+          payPerWaBaseUrl: payPerWaBaseUrl.trim() || "https://payperwa.com/api/v1",
+        }),
+      });
+
+      const data = await res.json();
+      setSavingPayPerWaConfig(false);
+
+      if (data.success) {
+        setPayPerWaSaveSuccessMsg(
+          "PayPerWA API credentials successfully saved in database! Ready to send via PayPerWA."
+        );
+        setTimeout(() => setPayPerWaSaveSuccessMsg(""), 5000);
+      } else {
+        setPayPerWaSaveErrorMsg(data.message || "Failed to save PayPerWA API credentials.");
+      }
+    } catch (err: any) {
+      setSavingPayPerWaConfig(false);
+      setPayPerWaSaveErrorMsg(err.message || "Network error while saving PayPerWA credentials.");
+    }
+  };
+
   // Send a live test message to verify the credentials
-  const handleTestApiConnection = async (e: React.FormEvent, provider: "meta" | "twilio" = "meta") => {
+  const handleTestApiConnection = async (
+    e: React.FormEvent,
+    provider: "meta" | "twilio" | "payperwa" = "meta"
+  ) => {
     e.preventDefault();
     if (!testPhoneNumber.trim()) {
       alert("Please enter a WhatsApp number to receive the test message.");
@@ -337,12 +388,13 @@ export default function WhatsAppCenter({
   const [messageText, setMessageText] = useState(
     initialDefaultMsg || PRESET_TEMPLATES[0].text
   );
-  const [channel, setChannel] = useState<"Meta-Cloud-API" | "Twilio-API" | "WhatsApp-Web-Direct">(
-    "Twilio-API"
-  );
+  const [channel, setChannel] = useState<
+    "Meta-Cloud-API" | "Twilio-API" | "PayPerWA-API" | "WhatsApp-Web-Direct"
+  >("Twilio-API");
   const [templateCategory, setTemplateCategory] = useState<TemplateCategory>("Utility");
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("booking_confirm");
   const [twilioContentSid, setTwilioContentSid] = useState<string>("");
+  const [payPerWaTemplateName, setPayPerWaTemplateName] = useState<string>("");
   const [messageType, setMessageType] = useState<string>("Booking-Confirmation");
   const [sending, setSending] = useState(false);
   const [sendResultSummary, setSendResultSummary] = useState<string>("");
@@ -440,6 +492,7 @@ export default function WhatsAppCenter({
           messageType,
           templateCategory,
           twilioContentSid: channel === "Twilio-API" ? twilioContentSid.trim() : undefined,
+          payPerWaTemplateName: channel === "PayPerWA-API" ? payPerWaTemplateName.trim() : undefined,
         }),
       });
 
@@ -477,7 +530,7 @@ export default function WhatsAppCenter({
             </h2>
           </div>
           <p className="text-[11px] sm:text-xs text-gray-500 mt-1 leading-normal">
-            Bulk/1-on-1 messages via Twilio WhatsApp API, Meta Official Cloud API, or Direct WhatsApp Web.
+            Bulk/1-on-1 messages via Twilio, PayPerWA, Meta Official Cloud API, or Direct WhatsApp Web.
           </p>
         </div>
 
@@ -522,7 +575,7 @@ export default function WhatsAppCenter({
           >
             <Settings className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span>API Config</span>
-            {isApiConfigured || isTwilioConfigured ? (
+            {isApiConfigured || isTwilioConfigured || isPayPerWaConfigured ? (
               <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" title="API Configured" />
             ) : (
               <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" title="API Not Configured" />
@@ -609,7 +662,7 @@ export default function WhatsAppCenter({
                 <span className="text-[10px] text-gray-400 font-normal">Choose Twilio, Meta, or Web</span>
               </label>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {/* 1. Twilio API */}
                 <button
                   type="button"
@@ -623,11 +676,11 @@ export default function WhatsAppCenter({
                   <div className="flex items-center justify-between gap-1">
                     <span className="font-bold text-gray-900 text-xs">🟣 Twilio WhatsApp API</span>
                     <span className="text-[9px] bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded-full font-bold shrink-0">
-                      Recommended
+                      Templates
                     </span>
                   </div>
                   <p className="text-[10px] text-gray-500 mt-1 leading-relaxed">
-                    Programmable Twilio API with Content Templates &amp; DB-stored keys.
+                    Programmable Twilio API with synced Content Templates &amp; DB-stored keys.
                   </p>
                   {isTwilioConfigured ? (
                     <div className="mt-2 flex items-center gap-1.5 text-[10px] text-purple-700 bg-purple-50 px-2 py-1 rounded-lg border border-purple-200 font-semibold">
@@ -644,6 +697,51 @@ export default function WhatsAppCenter({
                         onClick={(e) => {
                           e.stopPropagation();
                           setApiProviderTab("twilio");
+                          setActiveSubTab("api_config");
+                          fetchApiConfig();
+                        }}
+                        className="font-bold underline text-amber-900 hover:text-black ml-1 cursor-pointer"
+                      >
+                        Add →
+                      </span>
+                    </div>
+                  )}
+                </button>
+
+                {/* 2. PayPerWA API */}
+                <button
+                  type="button"
+                  onClick={() => setChannel("PayPerWA-API")}
+                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                    channel === "PayPerWA-API"
+                      ? "border-orange-500 bg-orange-50/60 ring-1 ring-orange-400"
+                      : "border-gray-200 hover:border-gray-300 bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-bold text-gray-900 text-xs">🟠 PayPerWA API</span>
+                    <span className="text-[9px] bg-orange-100 text-orange-800 px-1.5 py-0.5 rounded-full font-bold shrink-0">
+                      Pay-per-msg
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-gray-500 mt-1 leading-relaxed">
+                    Zero monthly fee WhatsApp Cloud API proxy stored directly in MongoDB.
+                  </p>
+                  {isPayPerWaConfigured ? (
+                    <div className="mt-2 flex items-center gap-1.5 text-[10px] text-orange-700 bg-orange-50 px-2 py-1 rounded-lg border border-orange-200 font-semibold">
+                      <CheckCircle2 className="w-3 h-3 text-orange-600 shrink-0" />
+                      <span className="truncate">Connected (Key saved)</span>
+                    </div>
+                  ) : (
+                    <div className="mt-2 flex items-center justify-between text-[10px] text-amber-800 bg-amber-50 px-2 py-1 rounded-lg border border-amber-200 font-medium">
+                      <span className="flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                        <span>Keys not set</span>
+                      </span>
+                      <span
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setApiProviderTab("payperwa");
                           setActiveSubTab("api_config");
                           fetchApiConfig();
                         }}
@@ -981,6 +1079,23 @@ export default function WhatsAppCenter({
                 </div>
               </div>
 
+              {/* Optional PayPerWA Template Name when PayPerWA-API is selected */}
+              {channel === "PayPerWA-API" && (
+                <div className="pt-2 border-t border-gray-200/80">
+                  <label className="block font-bold text-gray-700 mb-1 flex items-center justify-between text-[11px]">
+                    <span>PayPerWA Approved Template Name (Optional)</span>
+                    <span className="text-[10px] text-orange-600 font-normal">From PayPerWA Dashboard</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={payPerWaTemplateName}
+                    onChange={(e) => setPayPerWaTemplateName(e.target.value)}
+                    placeholder="e.g. riwaj_booking_confirm (leave blank for free-form 24h text)"
+                    className="w-full px-3 py-2 border border-orange-200 rounded-xl bg-white focus:ring-1 focus:ring-orange-500 font-mono text-[11px] outline-none"
+                  />
+                </div>
+              )}
+
               {/* Optional Twilio Content Template SID when Twilio-API is selected */}
               {channel === "Twilio-API" && (
                 <div className="pt-2 border-t border-gray-200/80">
@@ -1123,6 +1238,7 @@ export default function WhatsAppCenter({
               >
                 <option value="all">All Channels</option>
                 <option value="Twilio-API">Twilio API</option>
+                <option value="PayPerWA-API">PayPerWA API</option>
                 <option value="Meta-Cloud-API">Meta Cloud API</option>
                 <option value="WhatsApp-Web-Direct">WhatsApp Web Direct</option>
               </select>
@@ -1195,6 +1311,8 @@ export default function WhatsAppCenter({
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               log.channel === "Twilio-API"
                                 ? "bg-purple-50 text-purple-700 border border-purple-200"
+                                : log.channel === "PayPerWA-API"
+                                ? "bg-orange-50 text-orange-700 border border-orange-200"
                                 : log.channel === "Meta-Cloud-API"
                                 ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                 : "bg-blue-50 text-blue-700 border border-blue-200"
@@ -1202,6 +1320,8 @@ export default function WhatsAppCenter({
                           >
                             {log.channel === "Twilio-API"
                               ? "Twilio API"
+                              : log.channel === "PayPerWA-API"
+                              ? "PayPerWA"
                               : log.channel === "Meta-Cloud-API"
                               ? "Meta Cloud"
                               : "Web Direct"}
@@ -1299,6 +1419,34 @@ export default function WhatsAppCenter({
                 }`}
               >
                 {isTwilioConfigured ? "Ready" : "Setup"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setApiProviderTab("payperwa");
+                setTestResult(null);
+              }}
+              className={`flex-1 py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                apiProviderTab === "payperwa"
+                  ? "bg-orange-600 text-white shadow-sm"
+                  : "bg-gray-50 text-gray-700 hover:bg-orange-50"
+              }`}
+            >
+              <span>🟠 PayPerWA API</span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] ${
+                  isPayPerWaConfigured
+                    ? apiProviderTab === "payperwa"
+                      ? "bg-white/20 text-white"
+                      : "bg-orange-100 text-orange-800"
+                    : apiProviderTab === "payperwa"
+                    ? "bg-amber-400 text-gray-900"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {isPayPerWaConfigured ? "Ready" : "Setup"}
               </span>
             </button>
 
@@ -1601,6 +1749,278 @@ export default function WhatsAppCenter({
                     </li>
                     <li>
                       Click <strong>Save Twilio WhatsApp Configuration</strong> — everything is saved in MongoDB with zero <code>.env</code> edits.
+                    </li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ── PAYPERWA API CONFIG PANEL ── */}
+          {apiProviderTab === "payperwa" && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Left Column: PayPerWA Credentials Form (7 Cols) */}
+              <div className="lg:col-span-7 space-y-6">
+                <div className="bg-white p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl border border-orange-200 shadow-2xs space-y-4 sm:space-y-5">
+                  <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                    <div className="flex items-center gap-2.5">
+                      <span className="p-2 rounded-xl bg-orange-50 text-orange-600">
+                        <Key className="w-4 h-4" />
+                      </span>
+                      <div>
+                        <h3 className="font-bold text-gray-900 text-sm font-serif">
+                          PayPerWA API Credentials
+                        </h3>
+                        <p className="text-[11px] text-gray-500">
+                          Stored separately in MongoDB database. No .env variables or server restart needed.
+                        </p>
+                      </div>
+                    </div>
+                    {isPayPerWaConfigured ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-orange-100 text-orange-800 text-[10px] font-bold">
+                        <CheckCircle2 className="w-3 h-3 text-orange-600" />
+                        <span>Configured</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                        <AlertTriangle className="w-3 h-3 text-amber-600" />
+                        <span>Needs Setup</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {payPerWaSaveSuccessMsg && (
+                    <div className="p-3 bg-orange-50 border border-orange-200 rounded-2xl text-orange-800 text-xs font-semibold flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-orange-600 shrink-0" />
+                      <span>{payPerWaSaveSuccessMsg}</span>
+                    </div>
+                  )}
+
+                  {payPerWaSaveErrorMsg && (
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-2xl text-red-800 text-xs font-semibold flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                      <span>{payPerWaSaveErrorMsg}</span>
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSavePayPerWaConfig} className="space-y-4">
+                    {/* 1. API Key */}
+                    <div>
+                      <label className="block font-bold text-gray-800 mb-1 flex items-center justify-between">
+                        <span>PayPerWA API Key *</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowPayPerWaKey(!showPayPerWaKey)}
+                          className="text-[10px] text-orange-600 hover:text-orange-700 font-semibold flex items-center gap-1"
+                        >
+                          {showPayPerWaKey ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                          <span>{showPayPerWaKey ? "Hide" : "Show"}</span>
+                        </button>
+                      </label>
+                      <input
+                        type={showPayPerWaKey ? "text" : "password"}
+                        required
+                        value={payPerWaApiKey}
+                        onChange={(e) => setPayPerWaApiKey(e.target.value)}
+                        placeholder="e.g. ppw_live_sk_..."
+                        className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:ring-1 focus:ring-orange-500 font-mono text-xs outline-none"
+                      />
+                    </div>
+
+                    {/* 2. Channel ID (Optional) */}
+                    <div>
+                      <label className="block font-bold text-gray-800 mb-1 flex items-center justify-between">
+                        <span>PayPerWA Channel ID (Optional)</span>
+                        <span className="text-[10px] text-gray-400 font-normal">X-Channel-Id header</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={payPerWaChannelId}
+                        onChange={(e) => setPayPerWaChannelId(e.target.value)}
+                        placeholder="Leave blank if using a single WhatsApp number"
+                        className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:ring-1 focus:ring-orange-500 font-mono text-xs outline-none"
+                      />
+                    </div>
+
+                    {/* 3. Base URL */}
+                    <div>
+                      <label className="block font-bold text-gray-800 mb-1 flex items-center justify-between">
+                        <span>PayPerWA API Base URL</span>
+                        <span className="text-[10px] text-gray-400 font-normal">Default provided</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={payPerWaBaseUrl}
+                        onChange={(e) => setPayPerWaBaseUrl(e.target.value)}
+                        placeholder="https://payperwa.com/api/v1"
+                        className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:ring-1 focus:ring-orange-500 font-mono text-xs outline-none"
+                      />
+                    </div>
+
+                    <div className="pt-2">
+                      <button
+                        type="submit"
+                        disabled={savingPayPerWaConfig}
+                        className="w-full py-3 rounded-2xl bg-gradient-to-r from-orange-600 to-amber-600 hover:opacity-95 text-white font-bold text-xs shadow-md shadow-orange-200 flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
+                      >
+                        {savingPayPerWaConfig ? (
+                          <>
+                            <RefreshCw className="w-4 h-4 animate-spin" />
+                            <span>Saving PayPerWA Credentials in Database...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckCheck className="w-4 h-4" />
+                            <span>Save PayPerWA Configuration</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                {/* Test PayPerWA Connection Card */}
+                <div className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-200 shadow-2xs space-y-4">
+                  <div className="flex items-center gap-2">
+                    <span className="p-2 rounded-xl bg-orange-50 text-orange-600">
+                      <Send className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <h4 className="font-bold text-gray-900 text-xs">
+                        Test Live PayPerWA Connection
+                      </h4>
+                      <p className="text-[10px] text-gray-500">
+                        Send a test message using your saved PayPerWA API Key in MongoDB.
+                      </p>
+                    </div>
+                  </div>
+
+                  <form onSubmit={(e) => handleTestApiConnection(e, "payperwa")} className="space-y-3">
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        required
+                        value={testPhoneNumber}
+                        onChange={(e) => setTestPhoneNumber(e.target.value)}
+                        placeholder="Enter 10-digit WhatsApp number (e.g. 9893518332)"
+                        className="w-full sm:flex-1 px-3.5 py-2.5 border border-gray-200 rounded-xl bg-gray-50 focus:bg-white outline-none font-mono text-xs"
+                      />
+                      <button
+                        type="submit"
+                        disabled={testingConnection || !isPayPerWaConfigured}
+                        className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-sm flex items-center justify-center gap-1.5 disabled:opacity-50 transition-all shrink-0 cursor-pointer"
+                      >
+                        {testingConnection ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            <span>Testing...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Send className="w-3.5 h-3.5" />
+                            <span>Send PayPerWA Test</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {!isPayPerWaConfigured && (
+                      <p className="text-[10px] text-amber-600 italic">
+                        * Please fill and save your PayPerWA API Key above first.
+                      </p>
+                    )}
+
+                    {testResult && (
+                      <div
+                        className={`p-3 rounded-2xl border text-xs font-semibold flex items-start gap-2 ${
+                          testResult.success
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                            : "bg-red-50 border-red-200 text-red-800"
+                        }`}
+                      >
+                        {testResult.success ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        ) : (
+                          <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                        )}
+                        <span className="whitespace-pre-line leading-relaxed">{testResult.message}</span>
+                      </div>
+                    )}
+                  </form>
+                </div>
+              </div>
+
+              {/* Right Column: PayPerWA Status & Setup Guide (5 Cols) */}
+              <div className="lg:col-span-5 space-y-5">
+                <div className="bg-gradient-to-br from-gray-900 to-[#24130b] text-white p-5 rounded-3xl border border-orange-900/60 shadow-xl space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] uppercase tracking-wider text-gray-400 font-bold">
+                      PayPerWA Connection Status
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        isPayPerWaConfigured
+                          ? "bg-orange-500/20 text-orange-300 border border-orange-500/40"
+                          : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                      }`}
+                    >
+                      {isPayPerWaConfigured ? "🟠 Active & Ready" : "⚠️ Incomplete Keys"}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2 pt-1 border-t border-gray-800">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-gray-400">Storage Layer:</span>
+                      <span className="text-orange-300 font-mono font-semibold">MongoDB (No .env)</span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-gray-400">API Key:</span>
+                      <span className="font-mono text-gray-200">
+                        {payPerWaApiKey ? "•••••••••••• (Saved)" : "Not set"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-gray-400">Channel ID:</span>
+                      <span className="font-mono text-gray-200">
+                        {payPerWaChannelId || "Default"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-gray-400">Base URL:</span>
+                      <span className="font-mono text-gray-200 truncate max-w-[180px]">
+                        {payPerWaBaseUrl || "https://payperwa.com/api/v1"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-orange-50/80 border border-orange-200 rounded-3xl p-5 space-y-3 text-gray-800">
+                  <div className="flex items-center gap-2 text-orange-900 font-bold text-xs">
+                    <HelpCircle className="w-4 h-4 text-orange-700" />
+                    <span>How to Setup PayPerWA in 4 Steps</span>
+                  </div>
+                  <ol className="space-y-2 text-[11px] text-gray-700 list-decimal pl-4 leading-relaxed">
+                    <li>
+                      Log in to{" "}
+                      <a
+                        href="https://payperwa.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-orange-900 underline inline-flex items-center gap-0.5"
+                      >
+                        <span>payperwa.com</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>{" "}
+                      and connect your WhatsApp Business number.
+                    </li>
+                    <li>
+                      Go to <strong>Dashboard → API Keys / API Docs</strong> and copy your <strong>API Key</strong> (starts with <code>ppw_live_sk_...</code>).
+                    </li>
+                    <li>
+                      If you use multiple numbers, also copy your <strong>Channel ID</strong> (optional).
+                    </li>
+                    <li>
+                      Paste them on the left and click <strong>Save PayPerWA Configuration</strong> — saved directly in MongoDB with zero <code>.env</code> edits.
                     </li>
                   </ol>
                 </div>

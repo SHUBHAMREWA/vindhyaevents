@@ -46,6 +46,9 @@ export interface ISiteSetting extends Document {
   twilioAccountSid?: string;
   twilioAuthToken?: string;
   twilioWhatsAppNumber?: string;
+  payPerWaApiKey?: string;
+  payPerWaChannelId?: string;
+  payPerWaBaseUrl?: string;
   primaryEmail: string;
   address: string;
   googleMapUrl?: string;
@@ -124,6 +127,18 @@ const SiteSettingSchema = new Schema<ISiteSetting>(
     twilioWhatsAppNumber: {
       type: String,
       default: "",
+    },
+    payPerWaApiKey: {
+      type: String,
+      default: "",
+    },
+    payPerWaChannelId: {
+      type: String,
+      default: "",
+    },
+    payPerWaBaseUrl: {
+      type: String,
+      default: "https://payperwa.com/api/v1",
     },
     primaryEmail: {
       type: String,
