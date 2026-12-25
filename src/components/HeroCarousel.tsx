@@ -109,7 +109,7 @@ export default function HeroCarousel({ slides: propSlides }: { slides?: HeroSlid
   // whole image shows instead of being cropped to a fixed height. Phones keep a
   // tall hero so the heading and button still fit.
   return (
-    <div className="relative h-[80vh] md:h-auto md:aspect-video overflow-hidden mt-[88px]" id="home">
+    <div className="relative h-[80vh] md:h-auto md:aspect-video overflow-hidden mt-[96px] sm:mt-[100px] lg:mt-[108px]" id="home">
       {/* Prev */}
       {slides.length > 1 && (
         <button
@@ -154,7 +154,7 @@ export default function HeroCarousel({ slides: propSlides }: { slides?: HeroSlid
 
             {/* Text — CSS animation */}
             {currentSlide === index && (
-              <div className="relative z-30 h-full flex items-center justify-center text-center px-4 sm:px-6">
+              <div className="relative z-30 h-full flex items-center justify-center text-center px-14 sm:px-16 md:px-20">
                 <div className="hero-text-enter max-w-4xl mx-auto">
                   {/* H1 for first slide (SEO primary heading), H2 for rest */}
                   {index === 0 ? (
@@ -201,7 +201,7 @@ export default function HeroCarousel({ slides: propSlides }: { slides?: HeroSlid
           window.scrollTo({ top: hero.getBoundingClientRect().bottom + window.scrollY - 80, behavior: "smooth" });
         }}
         aria-label="Scroll down"
-        className="absolute bottom-12 sm:bottom-16 left-1/2 -translate-x-1/2 z-30 flex md:hidden lg:flex flex-col items-center gap-1 text-white/90 hover:text-white transition-colors"
+        className="absolute bottom-12 sm:bottom-16 left-1/2 -translate-x-1/2 z-30 flex md:hidden xl:flex flex-col items-center gap-1 text-white/90 hover:text-white transition-colors"
       >
         <span className="text-[10px] font-semibold uppercase tracking-[0.2em] hero-subtitle-shadow">Scroll</span>
         <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/40 bg-black/30 backdrop-blur-sm animate-bounce">

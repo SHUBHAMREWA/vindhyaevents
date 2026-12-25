@@ -74,8 +74,11 @@ export default function BillDocument({
 
   return (
     <div
+      className="riwaj-bill-document"
       style={{
-        width: 794,
+        width: "100%",
+        maxWidth: 794,
+        margin: "0 auto",
         // Just under A4's 297 mm so a one-page bill never spills onto a blank second page.
         minHeight: 1118,
         background: "#fff",
@@ -87,6 +90,7 @@ export default function BillDocument({
         WebkitPrintColorAdjust: "exact",
         printColorAdjust: "exact",
         boxSizing: "border-box",
+        overflowWrap: "break-word",
       }}
     >
       {/* Top accent */}
@@ -116,7 +120,7 @@ export default function BillDocument({
         </div>
       )}
 
-      <div style={{ padding: "34px 48px 0", flex: 1, display: "flex", flexDirection: "column" }}>
+      <div style={{ padding: "32px 42px 0", flex: 1, display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
         {/* Header */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 24 }}>
           <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
@@ -189,7 +193,7 @@ export default function BillDocument({
             <div style={{ fontFamily: serif, fontSize: 17, fontWeight: 600, color: c.wineDark, marginBottom: 4 }}>
               {bill.customer.name || "Customer name"}
             </div>
-            <div style={{ fontSize: 11.5, color: c.ink, lineHeight: 1.6 }}>
+            <div style={{ fontSize: 11.5, color: c.ink, lineHeight: 1.6, overflowWrap: "anywhere" }}>
               {bill.customer.phone && <div>{bill.customer.phone}</div>}
               {bill.customer.email && <div>{bill.customer.email}</div>}
               {bill.customer.address && <div style={{ color: c.muted }}>{bill.customer.address}</div>}
@@ -374,7 +378,7 @@ export default function BillDocument({
       <div
         style={{
           marginTop: 26,
-          padding: "10px 48px",
+          padding: "10px 42px",
           background: c.cream,
           borderTop: `1px solid ${c.line}`,
           display: "flex",
@@ -382,6 +386,7 @@ export default function BillDocument({
           fontSize: 9.5,
           color: c.muted,
           letterSpacing: "0.04em",
+          boxSizing: "border-box",
         }}
       >
         <span>{business.website || "riwajweddings.com"}</span>

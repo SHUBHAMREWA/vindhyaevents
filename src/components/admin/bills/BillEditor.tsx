@@ -53,8 +53,12 @@ function ScaledPreview({ bill, business, draft }: { bill: BillData; business: Bu
 
   useLayoutEffect(() => {
     const update = () => {
-      if (outer.current) setScale(Math.min(outer.current.clientWidth / 794, 1));
-      if (inner.current) setHeight(inner.current.offsetHeight);
+      if (outer.current && outer.current.clientWidth > 0) {
+        setScale(Math.min(outer.current.clientWidth / 794, 1));
+      }
+      if (inner.current && inner.current.offsetHeight > 0) {
+        setHeight(inner.current.offsetHeight);
+      }
     };
     update();
     const observer = new ResizeObserver(update);
@@ -204,37 +208,37 @@ export default function BillEditor({
             <p className="text-sm text-gray-500">{subheading}</p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 w-full sm:w-auto">
           {mode === "quick" ? (
             <button
               onClick={() => handlePrint(bill, true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-rose-700"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 whitespace-nowrap"
             >
-              <Printer className="h-4 w-4" /> Print / Save PDF
+              <Printer className="h-4 w-4 shrink-0" /> Print / Save PDF
             </button>
           ) : (
             <>
               <button
                 onClick={() => handlePrint(bill, draft)}
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 whitespace-nowrap"
                 title={mode === "edit" ? "Print with the changes shown, without saving them" : "Print a draft without saving"}
               >
-                <Printer className="h-4 w-4" /> Print only
+                <Printer className="h-4 w-4 shrink-0" /> Print only
               </button>
               <button
                 onClick={() => handleSave(false)}
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 whitespace-nowrap"
               >
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Save
+                {saving ? <Loader2 className="h-4 w-4 animate-spin shrink-0" /> : <Save className="h-4 w-4 shrink-0" />} Save
               </button>
               <button
                 onClick={() => handleSave(true)}
                 disabled={saving}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-50"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-rose-700 disabled:opacity-50 whitespace-nowrap"
               >
-                <Printer className="h-4 w-4" /> Save &amp; print
+                <Printer className="h-4 w-4 shrink-0" /> Save &amp; print
               </button>
             </>
           )}
@@ -353,16 +357,16 @@ export default function BillEditor({
                     onChange={(e) => updateItem(i, { description: e.target.value })}
                     placeholder="Details (optional): e.g. 2 photographers, 300 edited photos, 1 album"
                   />
-                  <div className="mt-2 grid grid-cols-[70px_1fr_auto] items-end gap-2">
+                  <div className="mt-2 grid grid-cols-2 items-end gap-2 sm:grid-cols-[80px_1fr_auto]">
                     <Field label="Qty">
                       <input className={input} type="number" min={0} step="any" value={item.quantity || ""} onChange={(e) => updateItem(i, { quantity: Number(e.target.value) })} />
                     </Field>
                     <Field label="Rate (₹)">
                       <input className={input} type="number" min={0} step="any" value={item.rate || ""} onChange={(e) => updateItem(i, { rate: Number(e.target.value) })} placeholder="0" />
                     </Field>
-                    <div className="pb-2 text-right">
+                    <div className="col-span-2 flex items-center justify-between border-t border-gray-200/70 pt-2 sm:col-span-1 sm:block sm:border-t-0 sm:pb-2 sm:pt-0 sm:text-right">
                       <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Amount</div>
-                      <div className="text-sm font-bold text-gray-900">{formatINR(totals.lines[i] || 0)}</div>
+                      <div className="text-sm font-bold tabular-nums text-gray-900">{formatINR(totals.lines[i] || 0)}</div>
                     </div>
                   </div>
                 </div>
@@ -402,7 +406,7 @@ export default function BillEditor({
           >
             <div className="space-y-3">
               {bill.payments.map((p, i) => (
-                <div key={i} className="grid grid-cols-2 gap-2 rounded-xl border border-gray-200 bg-gray-50/50 p-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                <div key={i} className="grid grid-cols-1 gap-2 rounded-xl border border-gray-200 bg-gray-50/50 p-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1.3fr]">
                   <Field label={i === 0 ? "Advance (₹)" : "Amount (₹)"}>
                     <input className={input} type="number" min={0} step="any" value={p.amount || ""} onChange={(e) => updatePayment(i, { amount: Number(e.target.value) })} />
                   </Field>
@@ -416,9 +420,11 @@ export default function BillEditor({
                       ))}
                     </select>
                   </Field>
-                  <div className="flex items-end gap-1">
-                    <input className={input} value={p.note || ""} onChange={(e) => updatePayment(i, { note: e.target.value })} placeholder="Ref / note" aria-label="Payment note" />
-                    <button onClick={() => removePayment(i)} className="shrink-0 rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-500" aria-label="Remove payment">
+                  <div className="flex items-end gap-1.5">
+                    <Field label="Ref / note" className="min-w-0 flex-1">
+                      <input className={input} value={p.note || ""} onChange={(e) => updatePayment(i, { note: e.target.value })} placeholder="UPI ref / note" aria-label="Payment note" />
+                    </Field>
+                    <button onClick={() => removePayment(i)} className="mb-0.5 shrink-0 rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-500" aria-label="Remove payment">
                       <X className="h-4 w-4" />
                     </button>
                   </div>
@@ -428,17 +434,17 @@ export default function BillEditor({
             </div>
 
             <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-gray-900 p-3 text-center text-white">
-              <div>
+              <div className="min-w-0">
                 <div className="text-[10px] uppercase tracking-wide text-gray-400">Total</div>
-                <div className="font-bold">{formatINR(totals.total)}</div>
+                <div className="truncate text-xs font-bold tabular-nums sm:text-sm">{formatINR(totals.total)}</div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-[10px] uppercase tracking-wide text-gray-400">Received</div>
-                <div className="font-bold text-emerald-300">{formatINR(totals.paid)}</div>
+                <div className="truncate text-xs font-bold tabular-nums text-emerald-300 sm:text-sm">{formatINR(totals.paid)}</div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-[10px] uppercase tracking-wide text-gray-400">Balance</div>
-                <div className={`font-bold ${totals.balance > 0 ? "text-amber-300" : "text-emerald-300"}`}>{formatINR(totals.balance)}</div>
+                <div className={`truncate text-xs font-bold tabular-nums sm:text-sm ${totals.balance > 0 ? "text-amber-300" : "text-emerald-300"}`}>{formatINR(totals.balance)}</div>
               </div>
             </div>
             {totals.balance < 0 && <p className="mt-2 text-xs text-amber-700">Payments are more than the total by {formatINR(-totals.balance)}.</p>}
@@ -472,9 +478,15 @@ export default function BillEditor({
         <div className={mobileView === "form" ? "hidden lg:block" : ""}>
           {/* Stays in view while the form scrolls; scrolls on its own if the bill is taller than the screen. */}
           <div className="lg:sticky lg:top-0 lg:max-h-[calc(100vh-10rem)] lg:overflow-y-auto lg:overscroll-contain lg:pb-2 lg:pr-1">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-gray-400">Live preview</span>
-              <span className="text-xs text-gray-400">A4</span>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-gray-400">Live preview · A4</span>
+              <button
+                type="button"
+                onClick={() => handlePrint(bill, draft)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 lg:hidden"
+              >
+                <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+              </button>
             </div>
             <ScaledPreview bill={bill} business={business} draft={draft} />
           </div>

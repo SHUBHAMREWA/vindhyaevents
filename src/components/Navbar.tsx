@@ -140,10 +140,10 @@ export default function Navbar() {
 
   return (
     <>
-      {/* Mobile Menu Backdrop */}
+      {/* Mobile & Tablet Menu Backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm md:hidden animate-in fade-in duration-200"
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm xl:hidden animate-in fade-in duration-200"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
@@ -154,8 +154,8 @@ export default function Navbar() {
         className="navbar-slide fixed top-[39px] left-0 right-0 z-50 border-b shadow-sm bg-white"
         style={{ borderColor: theme.vars["--c-border"] }}
       >
-        <div className="container mx-auto px-4 lg:px-6 py-1">
-          <div className="flex items-center justify-between">
+        <div className="container mx-auto px-3 sm:px-4 xl:px-6 py-1">
+          <div className="flex items-center justify-between gap-2">
             {/* Logo */}
             <Link href="/" className="flex items-center gap-2 sm:gap-2.5 select-none shrink-0 group py-0.5">
               <div className="relative w-[42px] h-[42px] sm:w-[48px] sm:h-[48px] lg:w-[52px] lg:h-[52px] rounded-full overflow-hidden shadow-sm shrink-0 group-hover:scale-105 transition-transform duration-200">
@@ -187,8 +187,8 @@ export default function Navbar() {
               </div>
             </Link>
 
-            {/* Desktop Menu */}
-            <div ref={desktopNavRef} className="hidden md:flex items-center gap-1 xl:gap-2">
+            {/* Desktop Menu (Shown from xl: 1280px+ so tablets & small laptops never clip links) */}
+            <div ref={desktopNavRef} className="hidden xl:flex items-center gap-0.5 2xl:gap-2">
               {/* Catering ▾ Mega Menu Trigger */}
               <div
                 className="relative"
@@ -1005,9 +1005,9 @@ export default function Navbar() {
               </button>
             </div>
 
-            {/* Mobile Right Bar */}
-            <div className="md:hidden flex items-center gap-2">
-              <div className="flex flex-col items-end leading-none">
+            {/* Mobile & Tablet Right Bar */}
+            <div className="xl:hidden flex items-center gap-2 sm:gap-3 shrink-0">
+              <div className="hidden sm:flex flex-col items-end leading-none">
                 <span
                   className="text-[9px] font-semibold tracking-widest uppercase"
                   style={{ color: theme.vars["--c-primary-light"] }}
@@ -1044,9 +1044,9 @@ export default function Navbar() {
             </div>
           </div>
 
-          {/* Mobile Drawer Navigation (Expandable Accordions) */}
+          {/* Mobile & Tablet Drawer Navigation (Expandable Accordions) */}
           <div
-            className="md:hidden overflow-hidden transition-all duration-300 ease-in-out"
+            className="xl:hidden overflow-hidden transition-all duration-300 ease-in-out"
             style={{ maxHeight: mobileMenuOpen ? "80vh" : "0px" }}
           >
             <div

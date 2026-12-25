@@ -25,7 +25,7 @@ export default function PageLayout({ children, title, subtitle, badge }: Props) 
 
       {/* Page Hero Banner */}
       <div
-        className="pt-[84px] md:pt-[100px] pb-5 md:pb-14 text-white text-center relative overflow-hidden"
+        className="pt-[98px] sm:pt-[104px] lg:pt-[114px] pb-6 md:pb-14 text-white text-center relative overflow-hidden"
         style={{ background: `linear-gradient(135deg, ${theme.vars["--c-footer-from"]} 0%, ${theme.vars["--c-primary"]} 100%)` }}
       >
         {/* Decorative blobs */}

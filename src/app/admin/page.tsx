@@ -1509,14 +1509,14 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <div className="min-h-screen md:h-screen md:min-h-0 bg-[#f8fafc] flex flex-col overflow-x-hidden overflow-y-auto md:overflow-hidden">
+    <div className="min-h-screen lg:h-screen lg:min-h-0 bg-[#f8fafc] flex flex-col overflow-x-hidden overflow-y-auto lg:overflow-hidden">
       {/* Top Navigation Bar */}
       <header className="shrink-0 bg-white border-b border-gray-200 sticky top-0 z-40 px-3 sm:px-6 py-2.5 sm:py-3 flex items-center justify-between shadow-2xs">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          {/* Mobile Hamburger Menu Button */}
+          {/* Mobile & Tablet Hamburger Menu Button */}
           <button
             onClick={() => setMobileMenuOpen(true)}
-            className="md:hidden p-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-100 active:bg-gray-200 transition-colors shrink-0 cursor-pointer"
+            className="lg:hidden p-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-100 active:bg-gray-200 transition-colors shrink-0 cursor-pointer"
             title="Open Admin Menu"
             aria-label="Open Admin Menu"
           >
@@ -1562,21 +1562,21 @@ export default function AdminDashboardPage() {
             <span className="hidden sm:inline">View Live Site</span>
           </Link>
 
-          {/* Clear Demo Data Button (Desktop only in top bar; on Mobile it is placed neatly inside the Hamburger Menu) */}
+          {/* Clear Demo Data Button (Desktop only in top bar; on Mobile/Tablet it is inside the Hamburger Menu) */}
           <button
             type="button"
             onClick={handleCleanDemoData}
             disabled={cleaningDemo}
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+            className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
             title="Permanently remove predefined demo data (team, reviews, blogs, vendors, gallery)"
           >
             <Trash2 className="w-3.5 h-3.5 text-amber-600" />
             <span>{cleaningDemo ? "Cleaning..." : "Clear Demo Data"}</span>
           </button>
 
-          <div className="hidden sm:block h-6 w-px bg-gray-200" />
+          <div className="hidden lg:block h-6 w-px bg-gray-200" />
 
-          <div className="hidden sm:flex items-center gap-2 text-xs">
+          <div className="hidden lg:flex items-center gap-2 text-xs">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span className="font-medium text-gray-700">{adminUser?.name || "Admin"}</span>
           </div>
@@ -1592,9 +1592,9 @@ export default function AdminDashboardPage() {
         </div>
       </header>
 
-      {/* Mobile Sidebar Drawer Modal */}
+      {/* Mobile & Tablet Sidebar Drawer Modal */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
+        <div className="fixed inset-0 z-50 lg:hidden flex">
           {/* Backdrop */}
           <div
             className="fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity"
@@ -1817,9 +1817,9 @@ export default function AdminDashboardPage() {
       )}
 
       {/* Main Container */}
-      <div className="flex-1 flex flex-col md:flex-row md:min-h-0">
-        {/* Desktop Sidebar Nav (Hidden on Mobile) */}
-        <aside className="hidden md:block w-64 bg-white border-r border-gray-200 p-4 shrink-0 md:overflow-y-auto md:overscroll-contain">
+      <div className="flex-1 flex flex-col lg:flex-row lg:min-h-0">
+        {/* Desktop Sidebar Nav (Hidden on Mobile & Tablet) */}
+        <aside className="hidden lg:block w-64 bg-white border-r border-gray-200 p-4 shrink-0 lg:overflow-y-auto lg:overscroll-contain">
           <div className="space-y-1">
             {[
               { id: "inquiries", label: "Consultation Leads", icon: Users, badge: inquiries.filter((i) => i.status === "pending").length },
@@ -1978,8 +1978,8 @@ export default function AdminDashboardPage() {
         </aside>
 
         {/* Tab Content Area */}
-        <main id="admin-content" className="flex-1 min-w-0 overflow-x-hidden md:overflow-y-auto">
-        <div className="p-3 sm:p-6 md:p-8 pb-36 md:pb-8 max-w-7xl mx-auto w-full">
+        <main id="admin-content" className="flex-1 min-w-0 overflow-x-hidden lg:overflow-y-auto">
+        <div className="p-3 sm:p-5 lg:p-8 pb-28 lg:pb-8 max-w-7xl mx-auto w-full">
           {/* TAB 1: INQUIRIES & LEADS */}
           {activeTab === "inquiries" && (
             <div className="space-y-6">
@@ -4366,8 +4366,8 @@ export default function AdminDashboardPage() {
         </main>
       </div>
 
-      {/* Mobile Footer Tab Navigation */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-gray-200 z-40 py-2 px-3 flex justify-around items-center shadow-[0_-4px_15px_rgba(0,0,0,0.06)]">
+      {/* Mobile & Tablet Footer Tab Navigation */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-gray-200 z-40 py-2 px-3 flex justify-around items-center shadow-[0_-4px_15px_rgba(0,0,0,0.06)]">
         <button
           onClick={() => setActiveTab("inquiries")}
           className={`flex flex-col items-center gap-1 relative ${activeTab === "inquiries" ? "text-rose-600 font-bold" : "text-gray-500"}`}
