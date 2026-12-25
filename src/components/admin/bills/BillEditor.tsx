@@ -83,6 +83,7 @@ export default function BillEditor({
   serviceNames,
   onClose,
   onSaved,
+  onNewBill,
 }: {
   initial: BillData;
   mode: EditorMode;
@@ -90,6 +91,7 @@ export default function BillEditor({
   serviceNames: string[];
   onClose: () => void;
   onSaved: (bill: BillData) => void;
+  onNewBill?: () => void;
 }) {
   const [bill, setBill] = useState<BillData>(initial);
   const [saving, setSaving] = useState(false);
@@ -187,6 +189,18 @@ export default function BillEditor({
     }
   };
 
+  const handleStartNewBill = () => {
+    if (!onNewBill) return;
+    const hasData =
+      bill.customer.name.trim() ||
+      bill.customer.phone?.trim() ||
+      bill.items.some((item) => item.title.trim() || Number(item.rate) > 0);
+    if (hasData && !confirm("Start a new blank bill? Unsaved changes in this bill will be cleared.")) {
+      return;
+    }
+    onNewBill();
+  };
+
   const heading = mode === "edit" ? `Edit bill ${bill.billNumber || ""}` : mode === "quick" ? "Quick bill" : "New bill";
   const subheading =
     mode === "quick"
@@ -209,6 +223,17 @@ export default function BillEditor({
           </div>
         </div>
         <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+          {onNewBill && (
+            <button
+              type="button"
+              onClick={handleStartNewBill}
+              disabled={saving}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50 whitespace-nowrap"
+              title="Start a fresh blank bill"
+            >
+              <Plus className="h-4 w-4 shrink-0 text-rose-600" /> New bill
+            </button>
+          )}
           {mode === "quick" ? (
             <button
               onClick={() => handlePrint(bill, true)}

@@ -200,6 +200,7 @@ export default function BillManager({ onCountChange }: { onCountChange?: (count:
         business={business}
         serviceNames={serviceNames}
         onClose={() => setEditor(null)}
+        onNewBill={() => open("new")}
         onSaved={async () => {
           setEditor(null);
           await load();
