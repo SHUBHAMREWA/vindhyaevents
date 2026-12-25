@@ -9,7 +9,7 @@
   "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "background_color": "#ffffff",
   "theme_color": "#7a2e35",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "categories": ["lifestyle", "events", "entertainment", "business"],
   "shortcuts": [
     {
@@ -38,6 +38,13 @@
       "short_name": "Blog",
       "description": "Trending themes, bridal looks and wedding guides",
       "url": "/blog",
+      "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Admin Portal Login",
+      "short_name": "Admin",
+      "description": "Sign in to the RIWAJ Admin Dashboard & CRM",
+      "url": "/login",
       "icons": [{ "src": "/icons/icon-192x192.png", "sizes": "192x192" }]
     }
   ],

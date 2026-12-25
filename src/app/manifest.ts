@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     display_override: ["window-controls-overlay", "standalone", "minimal-ui"],
     background_color: "#ffffff",
     theme_color: "#7a2e35",
-    orientation: "portrait-primary",
+    orientation: "any",
     categories: ["lifestyle", "events", "entertainment", "business"],
     shortcuts: [
       {
