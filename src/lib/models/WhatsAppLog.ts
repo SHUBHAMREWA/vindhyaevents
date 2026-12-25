@@ -5,10 +5,11 @@ export interface IWhatsAppLog extends Document {
   recipientName: string;
   customerId?: mongoose.Types.ObjectId;
   bookingId?: mongoose.Types.ObjectId;
+  campaignId?: mongoose.Types.ObjectId;
   messageType: "Custom" | "Booking-Confirmation" | "Payment-Reminder" | "Greeting" | "Event-Update" | "Vendor-Roster";
   templateCategory?: "Utility" | "Marketing" | "Custom";
   channel: "Meta-Cloud-API" | "Twilio-API" | "PayPerWA-API" | "WhatsApp-Web-Direct";
-  messageText: string;
+  messageText?: string;
   status: "Sent" | "Delivered" | "Read" | "Failed";
   metaMessageId?: string;
   errorReason?: string;
@@ -32,10 +33,16 @@ const WhatsAppLogSchema = new Schema<IWhatsAppLog>(
     customerId: {
       type: Schema.Types.ObjectId,
       ref: "Customer",
+      index: true,
     },
     bookingId: {
       type: Schema.Types.ObjectId,
       ref: "Booking",
+    },
+    campaignId: {
+      type: Schema.Types.ObjectId,
+      ref: "WhatsAppCampaign",
+      index: true,
     },
     messageType: {
       type: String,
@@ -64,7 +71,7 @@ const WhatsAppLogSchema = new Schema<IWhatsAppLog>(
     },
     messageText: {
       type: String,
-      required: true,
+      default: "",
     },
     status: {
       type: String,
@@ -96,6 +103,7 @@ const WhatsAppLogSchema = new Schema<IWhatsAppLog>(
 );
 
 WhatsAppLogSchema.index({ recipientPhone: 1, sentAt: -1 });
+WhatsAppLogSchema.index({ customerId: 1, sentAt: -1 });
 
 export const WhatsAppLog: Model<IWhatsAppLog> =
   mongoose.models.WhatsAppLog || mongoose.model<IWhatsAppLog>("WhatsAppLog", WhatsAppLogSchema);

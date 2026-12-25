@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
 import connectToDatabase from "@/lib/db";
 import { WhatsAppLog } from "@/lib/models/WhatsAppLog";
+import { WhatsAppCampaign } from "@/lib/models/WhatsAppCampaign";
+import { Customer } from "@/lib/models/Customer";
 import { getAdminFromRequest } from "@/lib/auth";
 import {
   sendMetaWhatsAppMessage,
@@ -10,6 +13,28 @@ import {
   normalizePhoneNumber,
   stripTrailingJi,
 } from "@/lib/whatsapp";
+
+function resolveLogMessage(log: any): string {
+  if (log?.messageText && String(log.messageText).trim()) {
+    return String(log.messageText);
+  }
+  const body = log?.campaignId?.messageBody || "";
+  if (!body) {
+    const ref = log?.campaignId?.templateRef;
+    return ref ? `[Template: ${ref}]` : "";
+  }
+  const cleanName = stripTrailingJi(log.recipientName || "Customer") || (log.recipientName || "Customer");
+  return String(body)
+    .replace(/\{\{name\}\}/gi, cleanName)
+    .replace(/\{\{1\}\}/g, cleanName)
+    .replace(/\{\{phone\}\}/gi, log.recipientPhone || "");
+}
+
+function buildShortPreview(text: string): string {
+  const flat = String(text || "").replace(/\s+/g, " ").trim();
+  if (!flat) return "";
+  return flat.length > 90 ? `${flat.slice(0, 87)}...` : flat;
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -26,10 +51,26 @@ export async function GET(req: NextRequest) {
     const channel = searchParams.get("channel");
     const messageType = searchParams.get("messageType");
     const templateCategory = searchParams.get("templateCategory");
+    const customerId = searchParams.get("customerId")?.trim() || "";
+    const phone = searchParams.get("phone")?.trim() || "";
 
     const query: any = {};
 
-    if (search) {
+    // Per-customer history filter (matches foreign key customerId OR last 10 digits of phone)
+    if (customerId || phone) {
+      const orClauses: any[] = [];
+      if (customerId && mongoose.Types.ObjectId.isValid(customerId)) {
+        orClauses.push({ customerId: new mongoose.Types.ObjectId(customerId) });
+      }
+      const digits = phone.replace(/\D/g, "");
+      if (digits.length >= 10) {
+        const last10 = digits.slice(-10);
+        orClauses.push({ recipientPhone: { $regex: `${last10}$` } });
+      }
+      if (orClauses.length > 0) {
+        query.$or = orClauses;
+      }
+    } else if (search) {
       query.$or = [
         { recipientName: { $regex: search, $options: "i" } },
         { recipientPhone: { $regex: search, $options: "i" } },
@@ -43,7 +84,20 @@ export async function GET(req: NextRequest) {
     if (messageType && messageType !== "all") query.messageType = messageType;
     if (templateCategory && templateCategory !== "all") query.templateCategory = templateCategory;
 
-    const logs = await WhatsAppLog.find(query).sort({ sentAt: -1 }).limit(200).lean();
+    const rawLogs = await WhatsAppLog.find(query)
+      .populate("campaignId", "messageBody messageType templateCategory channel templateRef sentByAdminName sentAt")
+      .sort({ sentAt: -1 })
+      .limit(200)
+      .lean();
+
+    // Hydrate messageText from linked WhatsAppCampaign (FK) so UI receives full text seamlessly
+    const logs = rawLogs.map((log: any) => ({
+      ...log,
+      messageText: resolveLogMessage(log),
+      templateRef: log?.campaignId?.templateRef || "",
+      campaignId: log?.campaignId?._id ? String(log.campaignId._id) : undefined,
+    }));
+
     return NextResponse.json({ success: true, logs });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
@@ -78,7 +132,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!messageText?.trim() && !templateName && !twilioContentSid?.trim()) {
+    const templateRef =
+      channel === "Twilio-API"
+        ? (twilioContentSid || "").trim()
+        : channel === "PayPerWA-API"
+        ? (payPerWaTemplateName || templateName || "").trim()
+        : (templateName || "").trim();
+
+    if (!messageText?.trim() && !templateRef) {
       return NextResponse.json(
         { success: false, message: "Message content or template is required." },
         { status: 400 }
@@ -86,6 +147,24 @@ export async function POST(req: NextRequest) {
     }
 
     const adminName = admin.name || admin.email || "Admin";
+    const now = new Date();
+    const storedCampaignBody =
+      (messageText || "").trim() || `[Template: ${templateRef}]`;
+
+    // 1. Store message body ONCE in WhatsAppCampaign (normalized foreign-key record)
+    const campaign = await WhatsAppCampaign.create({
+      messageBody: storedCampaignBody,
+      messageType,
+      templateCategory,
+      channel,
+      templateRef,
+      recipientCount: recipients.length,
+      sentCount: 0,
+      failedCount: 0,
+      sentByAdminName: adminName,
+      sentAt: now,
+    });
+
     const results: any[] = [];
 
     for (const r of recipients) {
@@ -93,147 +172,136 @@ export async function POST(req: NextRequest) {
       const recipientName = r.name || "Customer";
       const templateRecipientName = stripTrailingJi(recipientName) || recipientName;
 
-      // Personalize message with dynamic placeholders if any (strip trailing "ji" to avoid double "ji ji")
+      // Personalize message for actual delivery (strip trailing "ji" to avoid double "ji ji")
       const personalizedText = (messageText || "")
         .replace(/\{\{name\}\}/gi, templateRecipientName)
         .replace(/\{\{phone\}\}/gi, cleanPhone);
 
-      if (channel === "WhatsApp-Web-Direct") {
-        // Direct Web sender - generate wa.me link and log
-        const waUrl = generateDirectWhatsAppUrl(cleanPhone, personalizedText);
-        const logEntry = await WhatsAppLog.create({
-          recipientPhone: cleanPhone,
-          recipientName,
-          customerId: r.customerId,
-          bookingId: r.bookingId,
-          messageType,
-          templateCategory,
-          channel: "WhatsApp-Web-Direct",
-          messageText: personalizedText,
-          status: "Sent",
-          sentByAdminName: adminName,
-          sentAt: new Date(),
-        });
+      const preview = buildShortPreview(personalizedText || storedCampaignBody);
 
-        results.push({
-          phone: cleanPhone,
-          name: recipientName,
-          success: true,
-          channel: "WhatsApp-Web-Direct",
-          directUrl: waUrl,
-          logId: logEntry._id,
-        });
+      // Resolve customerId if not provided (match by last 10 digits)
+      let linkedCustomerId: mongoose.Types.ObjectId | undefined =
+        r.customerId && mongoose.Types.ObjectId.isValid(r.customerId)
+          ? new mongoose.Types.ObjectId(r.customerId)
+          : undefined;
+
+      if (!linkedCustomerId && cleanPhone.length >= 10) {
+        const last10 = cleanPhone.slice(-10);
+        const foundCustomer: any = await Customer.findOne(
+          {
+            $or: [
+              { phone: { $regex: `${last10}$` } },
+              { whatsappNumber: { $regex: `${last10}$` } },
+            ],
+          },
+          { _id: 1 }
+        ).lean();
+        if (foundCustomer?._id) {
+          linkedCustomerId = foundCustomer._id;
+        }
+      }
+
+      let apiSuccess = false;
+      let messageId = "";
+      let errorReason = "";
+      let directUrl = "";
+
+      if (channel === "WhatsApp-Web-Direct") {
+        directUrl = generateDirectWhatsAppUrl(cleanPhone, personalizedText);
+        apiSuccess = true;
       } else if (channel === "Twilio-API") {
-        // Twilio Programmable Messaging WhatsApp API
-        const trimmedSid = twilioContentSid?.trim();
         const apiRes = await sendTwilioWhatsAppMessage({
           to: cleanPhone,
           messageText: personalizedText,
-          contentSid: trimmedSid || undefined,
-          contentVariables: trimmedSid ? { "1": templateRecipientName } : undefined,
+          contentSid: templateRef || undefined,
+          contentVariables: templateRef ? { "1": templateRecipientName } : undefined,
         });
-
-        const logEntry = await WhatsAppLog.create({
-          recipientPhone: cleanPhone,
-          recipientName,
-          customerId: r.customerId,
-          bookingId: r.bookingId,
-          messageType,
-          templateCategory,
-          channel: "Twilio-API",
-          messageText: personalizedText || `[Twilio Content Template: ${trimmedSid}]`,
-          status: apiRes.success ? "Sent" : "Failed",
-          metaMessageId: apiRes.messageId || "",
-          errorReason: apiRes.error || "",
-          sentByAdminName: adminName,
-          sentAt: new Date(),
-        });
-
-        results.push({
-          phone: cleanPhone,
-          name: recipientName,
-          success: apiRes.success,
-          channel: "Twilio-API",
-          messageId: apiRes.messageId,
-          error: apiRes.error,
-          logId: logEntry._id,
-        });
+        apiSuccess = apiRes.success;
+        messageId = apiRes.messageId || "";
+        errorReason = apiRes.error || "";
       } else if (channel === "PayPerWA-API") {
-        // PayPerWA REST API
-        const trimmedTemplate = (payPerWaTemplateName || templateName || "").trim();
         const apiRes = await sendPayPerWaMessage({
           to: cleanPhone,
           messageText: personalizedText,
-          templateName: trimmedTemplate || undefined,
-          templateParameters: trimmedTemplate ? [templateRecipientName] : undefined,
+          templateName: templateRef || undefined,
+          templateParameters: templateRef ? [templateRecipientName] : undefined,
         });
-
-        const logEntry = await WhatsAppLog.create({
-          recipientPhone: cleanPhone,
-          recipientName,
-          customerId: r.customerId,
-          bookingId: r.bookingId,
-          messageType,
-          templateCategory,
-          channel: "PayPerWA-API",
-          messageText: personalizedText || `[PayPerWA Template: ${trimmedTemplate}]`,
-          status: apiRes.success ? "Sent" : "Failed",
-          metaMessageId: apiRes.messageId || "",
-          errorReason: apiRes.error || "",
-          sentByAdminName: adminName,
-          sentAt: new Date(),
-        });
-
-        results.push({
-          phone: cleanPhone,
-          name: recipientName,
-          success: apiRes.success,
-          channel: "PayPerWA-API",
-          messageId: apiRes.messageId,
-          error: apiRes.error,
-          logId: logEntry._id,
-        });
+        apiSuccess = apiRes.success;
+        messageId = apiRes.messageId || "";
+        errorReason = apiRes.error || "";
       } else {
-        // Official Meta WhatsApp Cloud API
         const apiRes = await sendMetaWhatsAppMessage({
           to: cleanPhone,
           messageText: personalizedText,
-          templateName,
+          templateName: templateRef || undefined,
         });
-
-        const logEntry = await WhatsAppLog.create({
-          recipientPhone: cleanPhone,
-          recipientName,
-          customerId: r.customerId,
-          bookingId: r.bookingId,
-          messageType,
-          templateCategory,
-          channel: "Meta-Cloud-API",
-          messageText: personalizedText,
-          status: apiRes.success ? "Sent" : "Failed",
-          metaMessageId: apiRes.messageId || "",
-          errorReason: apiRes.error || "",
-          sentByAdminName: adminName,
-          sentAt: new Date(),
-        });
-
-        results.push({
-          phone: cleanPhone,
-          name: recipientName,
-          success: apiRes.success,
-          channel: "Meta-Cloud-API",
-          messageId: apiRes.messageId,
-          error: apiRes.error,
-          logId: logEntry._id,
-        });
+        apiSuccess = apiRes.success;
+        messageId = apiRes.messageId || "";
+        errorReason = apiRes.error || "";
       }
+
+      const status = apiSuccess ? "Sent" : "Failed";
+
+      // 2. Create lightweight WhatsAppLog referencing campaignId (NO duplicated messageText!)
+      const logEntry = await WhatsAppLog.create({
+        recipientPhone: cleanPhone,
+        recipientName,
+        customerId: linkedCustomerId,
+        bookingId: r.bookingId,
+        campaignId: campaign._id,
+        messageType,
+        templateCategory,
+        channel,
+        messageText: "",
+        status,
+        metaMessageId: messageId,
+        errorReason,
+        sentByAdminName: adminName,
+        sentAt: now,
+      });
+
+      // 3. Update Customer's cached last-message summary for instant O(1) display in CRM
+      if (linkedCustomerId) {
+        await Customer.updateOne(
+          { _id: linkedCustomerId },
+          {
+            $set: {
+              lastMessageAt: now,
+              lastMessageCampaignId: campaign._id,
+              lastMessagePreview: preview,
+              lastMessageChannel: channel,
+              lastMessageCategory: templateCategory,
+              lastMessageStatus: status,
+            },
+            $inc: { totalMessagesSent: 1 },
+          }
+        );
+      }
+
+      results.push({
+        phone: cleanPhone,
+        name: recipientName,
+        success: apiSuccess,
+        channel,
+        messageId: messageId || undefined,
+        error: errorReason || undefined,
+        directUrl: directUrl || undefined,
+        logId: logEntry._id,
+        campaignId: campaign._id,
+      });
     }
 
     const totalSent = results.filter((r) => r.success).length;
     const totalFailed = results.length - totalSent;
 
+    await WhatsAppCampaign.updateOne(
+      { _id: campaign._id },
+      { $set: { sentCount: totalSent, failedCount: totalFailed } }
+    );
+
     return NextResponse.json({
       success: true,
+      campaignId: campaign._id,
       totalSent,
       totalFailed,
       results,

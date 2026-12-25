@@ -92,6 +92,12 @@ export interface CustomerData {
   notes?: string;
   totalBookingsCount?: number;
   totalSpent?: number;
+  lastMessageAt?: string;
+  lastMessagePreview?: string;
+  lastMessageChannel?: string;
+  lastMessageCategory?: string;
+  lastMessageStatus?: string;
+  totalMessagesSent?: number;
   createdAt?: string;
 }
 
@@ -167,7 +173,26 @@ export default function CustomerCRM({
   const [showModal, setShowModal] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<CustomerData | null>(null);
   const [viewingCustomer, setViewingCustomer] = useState<CustomerData | null>(null);
-  const [customerDetailsTab, setCustomerDetailsTab] = useState<"profile" | "family" | "locations" | "notes">("profile");
+  const [customerDetailsTab, setCustomerDetailsTab] = useState<"profile" | "family" | "locations" | "notes" | "messages">("profile");
+  const [customerMessages, setCustomerMessages] = useState<any[]>([]);
+  const [loadingCustomerMessages, setLoadingCustomerMessages] = useState(false);
+
+  const fetchCustomerMessages = async (cust: CustomerData) => {
+    setLoadingCustomerMessages(true);
+    try {
+      const params = new URLSearchParams();
+      if (cust._id) params.set("customerId", cust._id);
+      const phone = cust.whatsappNumber || cust.phone;
+      if (phone) params.set("phone", phone);
+      const res = await fetch(`/api/admin/whatsapp?${params.toString()}`);
+      const data = await res.json();
+      setCustomerMessages(data.success && Array.isArray(data.logs) ? data.logs : []);
+    } catch {
+      setCustomerMessages([]);
+    } finally {
+      setLoadingCustomerMessages(false);
+    }
+  };
   const [viewMode, setViewMode] = useState<"table" | "grid">("table"); // Table is default as requested!
   const [saveLoading, setSaveLoading] = useState(false);
   const [isPhotoDragging, setIsPhotoDragging] = useState(false);
@@ -941,6 +966,7 @@ export default function CustomerCRM({
                   <th className="py-3 px-3.5">Professions</th>
                   <th className="py-3 px-3.5">Location / City</th>
                   <th className="py-3 px-3.5">Family & Children</th>
+                  <th className="py-3 px-3.5">Last Message</th>
                   <th className="py-3 px-3.5 text-center">Bookings / Spent</th>
                   <th className="py-3 px-3.5 text-right">Actions</th>
                 </tr>
@@ -1129,6 +1155,52 @@ export default function CustomerCRM({
                         )}
                       </td>
 
+                      {/* Last WhatsApp Message */}
+                      <td
+                        className="py-3 px-3.5 max-w-[200px]"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setViewingCustomer(cust);
+                          setCustomerDetailsTab("messages");
+                          fetchCustomerMessages(cust);
+                        }}
+                        title="Click to view full message history for this customer"
+                      >
+                        {cust.lastMessageAt ? (
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-1 flex-wrap">
+                              <span
+                                className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
+                                  cust.lastMessageCategory === "Utility"
+                                    ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                    : cust.lastMessageCategory === "Marketing"
+                                    ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                    : "bg-gray-100 text-gray-600"
+                                }`}
+                              >
+                                {cust.lastMessageCategory || "Msg"}
+                              </span>
+                              <span className="text-[10px] text-gray-400">
+                                {new Date(cust.lastMessageAt).toLocaleDateString("en-IN", {
+                                  day: "numeric",
+                                  month: "short",
+                                })}
+                              </span>
+                              {cust.totalMessagesSent && cust.totalMessagesSent > 1 ? (
+                                <span className="text-[9px] font-bold text-emerald-700">
+                                  ({cust.totalMessagesSent})
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="text-[11px] text-gray-600 truncate">
+                              {cust.lastMessagePreview || "Message sent"}
+                            </p>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-gray-400 italic">No message yet</span>
+                        )}
+                      </td>
+
                       {/* Bookings / Spent */}
                       <td className="py-3 px-3.5 text-center">
                         <div className="font-bold text-gray-800">
@@ -1306,6 +1378,33 @@ export default function CustomerCRM({
                       ))}
                     </div>
                   )}
+
+                  {/* Last Message summary in Card View */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setViewingCustomer(cust);
+                      setCustomerDetailsTab("messages");
+                      fetchCustomerMessages(cust);
+                    }}
+                    className="mt-2.5 w-full text-left px-2.5 py-1.5 rounded-xl bg-emerald-50/60 hover:bg-emerald-50 border border-emerald-100 flex items-center justify-between gap-2 text-[10px] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <MessageSquare className="w-3 h-3 text-emerald-600 shrink-0" />
+                      <span className="truncate text-gray-700">
+                        {cust.lastMessagePreview || "No WhatsApp message sent yet"}
+                      </span>
+                    </span>
+                    {cust.lastMessageAt && (
+                      <span className="text-emerald-700 font-semibold shrink-0">
+                        {new Date(cust.lastMessageAt).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                        })}
+                      </span>
+                    )}
+                  </button>
 
                   {/* Locations preview */}
                   {cust.locations && cust.locations.length > 0 && (
@@ -1639,6 +1738,31 @@ export default function CustomerCRM({
                   <FileText className="w-3.5 h-3.5 text-blue-500" />
                   <span>CRM Notes & Revenue</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomerDetailsTab("messages");
+                    fetchCustomerMessages(viewingCustomer);
+                  }}
+                  className={`px-4 py-2 rounded-xl font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    customerDetailsTab === "messages"
+                      ? "bg-white text-slate-900 shadow-md font-extrabold"
+                      : "text-slate-300 hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>Messages History</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                      customerDetailsTab === "messages"
+                        ? "bg-emerald-100 text-emerald-900"
+                        : "bg-white/10 text-white"
+                    }`}
+                  >
+                    {viewingCustomer.totalMessagesSent || 0}
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -1929,6 +2053,128 @@ export default function CustomerCRM({
                       )}
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* ════════════════ TAB 5: CUSTOMER MESSAGE HISTORY ════════════════ */}
+              {customerDetailsTab === "messages" && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="font-serif font-bold text-base text-slate-900 flex items-center gap-2">
+                        <MessageSquare className="w-4 h-4 text-emerald-600" />
+                        <span>WhatsApp Messages Sent to {viewingCustomer.name}</span>
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        {viewingCustomer.lastMessageAt
+                          ? `Last message sent on ${new Date(viewingCustomer.lastMessageAt).toLocaleString("en-IN")}`
+                          : "No messages recorded for this customer yet."}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => fetchCustomerMessages(viewingCustomer)}
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingCustomerMessages ? "animate-spin" : ""}`} />
+                        <span>Refresh</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onOpenWhatsApp([
+                            {
+                              phone: viewingCustomer.whatsappNumber || viewingCustomer.phone,
+                              name: viewingCustomer.name,
+                              customerId: viewingCustomer._id!,
+                            },
+                          ]);
+                          setViewingCustomer(null);
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>Send WhatsApp</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {loadingCustomerMessages ? (
+                    <div className="py-12 text-center text-slate-400 text-xs">
+                      <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-emerald-500" />
+                      Loading message history...
+                    </div>
+                  ) : customerMessages.length === 0 ? (
+                    <div className="p-8 bg-white rounded-2xl border border-dashed border-slate-200 text-center text-slate-400 text-xs">
+                      <MessageSquare className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                      <p className="font-semibold text-slate-600">No messages sent to this customer yet.</p>
+                      <p className="mt-1">Use the Send WhatsApp button above to send your first message or template.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {customerMessages.map((msg, idx) => (
+                        <div
+                          key={msg._id || idx}
+                          className="p-4 bg-white rounded-2xl border border-slate-200 shadow-2xs space-y-2 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {idx === 0 && (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-bold uppercase tracking-wide">
+                                  Latest
+                                </span>
+                              )}
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  msg.templateCategory === "Utility"
+                                    ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                    : msg.templateCategory === "Marketing"
+                                    ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                    : "bg-gray-100 text-gray-600"
+                                }`}
+                              >
+                                {msg.templateCategory || "Custom"}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                                {msg.channel}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  msg.status === "Failed"
+                                    ? "bg-red-100 text-red-700"
+                                    : "bg-emerald-100 text-emerald-800"
+                                }`}
+                              >
+                                {msg.status}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-mono text-slate-400">
+                              {new Date(msg.sentAt).toLocaleString("en-IN", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </span>
+                          </div>
+                          <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 whitespace-pre-line text-slate-800 leading-relaxed font-sans">
+                            {msg.messageText || "[Empty message]"}
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-400">
+                            <span>Sent by: <strong className="text-slate-600">{msg.sentByAdminName || "Admin"}</strong></span>
+                            {msg.templateRef && <span className="font-mono">Template: {msg.templateRef}</span>}
+                          </div>
+                          {msg.errorReason && (
+                            <p className="text-[10px] text-red-600 bg-red-50 border border-red-100 px-2.5 py-1.5 rounded-lg">
+                              Error: {msg.errorReason}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 

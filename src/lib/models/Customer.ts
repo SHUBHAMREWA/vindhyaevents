@@ -41,6 +41,13 @@ export interface ICustomer extends Document {
   notes?: string;
   totalBookingsCount: number;
   totalSpent: number;
+  lastMessageAt?: Date;
+  lastMessageCampaignId?: mongoose.Types.ObjectId;
+  lastMessagePreview?: string;
+  lastMessageChannel?: string;
+  lastMessageCategory?: string;
+  lastMessageStatus?: string;
+  totalMessagesSent?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -154,6 +161,34 @@ const CustomerSchema = new Schema<ICustomer>(
       default: 0,
     },
     totalSpent: {
+      type: Number,
+      default: 0,
+    },
+    lastMessageAt: {
+      type: Date,
+      index: true,
+    },
+    lastMessageCampaignId: {
+      type: Schema.Types.ObjectId,
+      ref: "WhatsAppCampaign",
+    },
+    lastMessagePreview: {
+      type: String,
+      default: "",
+    },
+    lastMessageChannel: {
+      type: String,
+      default: "",
+    },
+    lastMessageCategory: {
+      type: String,
+      default: "",
+    },
+    lastMessageStatus: {
+      type: String,
+      default: "",
+    },
+    totalMessagesSent: {
       type: Number,
       default: 0,
     },

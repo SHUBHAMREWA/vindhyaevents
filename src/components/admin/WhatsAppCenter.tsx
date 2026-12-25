@@ -201,6 +201,42 @@ export default function WhatsAppCenter({
     }
   };
 
+  // Synced Approved PayPerWA Templates
+  const [syncedPayPerWaTemplates, setSyncedPayPerWaTemplates] = useState<
+    {
+      sid: string;
+      name: string;
+      language: string;
+      category: TemplateCategory;
+      approvalStatus: string;
+      rejectionReason?: string;
+      body: string;
+    }[]
+  >([]);
+  const [loadingPayPerWaTemplates, setLoadingPayPerWaTemplates] = useState(false);
+  const [payPerWaTemplatesError, setPayPerWaTemplatesError] = useState("");
+
+  const fetchSyncedPayPerWaTemplates = async () => {
+    setLoadingPayPerWaTemplates(true);
+    setPayPerWaTemplatesError("");
+    try {
+      const res = await fetch("/api/admin/whatsapp/templates?provider=payperwa");
+      const data = await res.json();
+      if (data.success) {
+        setSyncedPayPerWaTemplates(Array.isArray(data.templates) ? data.templates : []);
+      } else {
+        setSyncedPayPerWaTemplates([]);
+        if (data.configured) {
+          setPayPerWaTemplatesError(data.message || "Could not load PayPerWA templates.");
+        }
+      }
+    } catch (err: any) {
+      setPayPerWaTemplatesError(err.message || "Failed to fetch PayPerWA templates.");
+    } finally {
+      setLoadingPayPerWaTemplates(false);
+    }
+  };
+
   // Load existing API credentials from SiteSetting on component mount
   const fetchApiConfig = async () => {
     try {
@@ -220,6 +256,9 @@ export default function WhatsAppCenter({
 
         if (data.settings.twilioAccountSid && data.settings.twilioAuthToken) {
           fetchSyncedTwilioTemplates();
+        }
+        if (data.settings.payPerWaApiKey) {
+          fetchSyncedPayPerWaTemplates();
         }
       }
     } catch (err) {
@@ -329,6 +368,7 @@ export default function WhatsAppCenter({
         setPayPerWaSaveSuccessMsg(
           "PayPerWA API credentials successfully saved in database! Ready to send via PayPerWA."
         );
+        fetchSyncedPayPerWaTemplates();
         setTimeout(() => setPayPerWaSaveSuccessMsg(""), 5000);
       } else {
         setPayPerWaSaveErrorMsg(data.message || "Failed to save PayPerWA API credentials.");
@@ -955,6 +995,99 @@ export default function WhatsAppCenter({
               </div>
 
               {/* Filtered Templates in Active Category */}
+              {channel === "PayPerWA-API" && (
+                <div className="p-2.5 bg-white rounded-xl border border-orange-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-[11px] text-orange-900 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Approved PayPerWA WhatsApp Templates ({templateCategory})</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={fetchSyncedPayPerWaTemplates}
+                      disabled={loadingPayPerWaTemplates || !isPayPerWaConfigured}
+                      className="px-2 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 font-bold text-[10px] flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${loadingPayPerWaTemplates ? "animate-spin" : ""}`} />
+                      <span>{loadingPayPerWaTemplates ? "Syncing..." : "Sync from PayPerWA"}</span>
+                    </button>
+                  </div>
+
+                  {!isPayPerWaConfigured ? (
+                    <p className="text-[10px] text-amber-700">
+                      Add your PayPerWA API Key in <strong>API Config</strong> to auto-load your verified Utility &amp; Marketing templates.
+                    </p>
+                  ) : payPerWaTemplatesError ? (
+                    <p className="text-[10px] text-red-600">{payPerWaTemplatesError}</p>
+                  ) : (() => {
+                    const approvedInCat = syncedPayPerWaTemplates.filter(
+                      (t) =>
+                        t.approvalStatus === "approved" &&
+                        (templateCategory === "Custom" || t.category === templateCategory)
+                    );
+                    const pendingOrOther = syncedPayPerWaTemplates.filter(
+                      (t) =>
+                        t.approvalStatus !== "approved" &&
+                        (templateCategory === "Custom" || t.category === templateCategory)
+                    );
+
+                    if (loadingPayPerWaTemplates && syncedPayPerWaTemplates.length === 0) {
+                      return <p className="text-[10px] text-gray-500">Fetching verified templates from PayPerWA...</p>;
+                    }
+
+                    return (
+                      <div className="space-y-2">
+                        {approvedInCat.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {approvedInCat.map((tpl) => (
+                              <button
+                                key={tpl.sid}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedTemplateId(tpl.sid);
+                                  setPayPerWaTemplateName(tpl.name);
+                                  setTemplateCategory(tpl.category);
+                                  setMessageText((tpl.body || "").replace(/\{\{1\}\}/g, "{{name}}"));
+                                  setMessageType(tpl.category === "Utility" ? "Booking-Confirmation" : "Greeting");
+                                }}
+                                className={`px-2.5 py-1.5 rounded-xl border text-left text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                                  payPerWaTemplateName === tpl.name
+                                    ? "border-emerald-600 bg-emerald-50 text-emerald-900 ring-1 ring-emerald-400"
+                                    : "border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50 text-gray-800"
+                                }`}
+                              >
+                                <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                                <span>{tpl.name}</span>
+                                <span className="text-[9px] font-mono text-gray-500">({tpl.language})</span>
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-[10px] text-gray-500 italic">
+                            No verified <strong>{templateCategory}</strong> templates found on PayPerWA yet.
+                          </p>
+                        )}
+
+                        {pendingOrOther.length > 0 && (
+                          <div className="pt-1 border-t border-gray-100 flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] text-gray-400 font-semibold">Pending / Other:</span>
+                            {pendingOrOther.map((tpl) => (
+                              <span
+                                key={tpl.sid}
+                                title={tpl.rejectionReason || `Status: ${tpl.approvalStatus}`}
+                                className="px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-medium"
+                              >
+                                {tpl.name} ({tpl.approvalStatus})
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+
               {channel === "Twilio-API" && (
                 <div className="p-2.5 bg-white rounded-xl border border-purple-200 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
