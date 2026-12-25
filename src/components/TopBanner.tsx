@@ -34,7 +34,7 @@ export default function TopBanner() {
           "linear-gradient(to right, var(--c-banner-from), var(--c-primary), var(--c-banner-to))",
       }}
     >
-      <div className="container mx-auto px-4 md:px-6 h-full flex items-center">
+      <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-4 xl:px-5 2xl:px-8 h-full flex items-center">
         <div className="flex items-center justify-between w-full text-sm">
 
           {/* ── Desktop ──────────────────────────────────── */}

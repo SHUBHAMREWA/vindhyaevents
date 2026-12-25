@@ -1,6 +1,6 @@
 // RIWAJ (Vindhya Events) Progressive Web App Service Worker
-const CACHE_NAME = "riwaj-pwa-v6";
-const RUNTIME_CACHE = "riwaj-runtime-v6";
+const CACHE_NAME = "riwaj-pwa-v7";
+const RUNTIME_CACHE = "riwaj-runtime-v7";
 
 const PRECACHE_URLS = [
   "/",

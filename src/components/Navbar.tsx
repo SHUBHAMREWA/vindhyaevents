@@ -154,11 +154,11 @@ export default function Navbar() {
         className="navbar-slide fixed top-[39px] left-0 right-0 z-50 border-b shadow-sm bg-white"
         style={{ borderColor: theme.vars["--c-border"] }}
       >
-        <div className="container mx-auto px-3 sm:px-4 xl:px-6 py-1">
+        <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-4 xl:px-5 2xl:px-8 py-1">
           <div className="flex items-center justify-between gap-2">
             {/* Logo */}
             <Link href="/" className="flex items-center gap-2 sm:gap-2.5 select-none shrink-0 group py-0.5">
-              <div className="relative w-[42px] h-[42px] sm:w-[48px] sm:h-[48px] lg:w-[52px] lg:h-[52px] rounded-full overflow-hidden shadow-sm shrink-0 group-hover:scale-105 transition-transform duration-200">
+              <div className="relative w-[40px] h-[40px] sm:w-[46px] sm:h-[46px] 2xl:w-[52px] 2xl:h-[52px] rounded-full overflow-hidden shadow-sm shrink-0 group-hover:scale-105 transition-transform duration-200">
                 <Image
                   src="/riwaj-logo.png"
                   alt="RIWAJ Logo"
@@ -168,7 +168,7 @@ export default function Navbar() {
                 />
               </div>
               <div className="flex flex-col justify-center">
-                <div className="relative h-9 sm:h-10 lg:h-12 w-28 sm:w-32 lg:w-40 group-hover:scale-105 transition-transform duration-200">
+                <div className="relative h-8 sm:h-9 2xl:h-11 w-24 sm:w-28 xl:w-32 2xl:w-40 group-hover:scale-105 transition-transform duration-200">
                   <Image
                     src="/riwaj-text-logo.png"
                     alt="RIWAJ"
@@ -179,16 +179,16 @@ export default function Navbar() {
                   />
                 </div>
                 <span
-                  className="text-[9px] sm:text-[10px] lg:text-[11px] tracking-widest font-semibold uppercase block -mt-1 sm:-mt-0.5"
+                  className="text-[8px] sm:text-[9px] 2xl:text-[10.5px] tracking-wider 2xl:tracking-widest font-semibold uppercase block -mt-1 sm:-mt-0.5 whitespace-nowrap"
                   style={{ color: theme.vars["--c-primary-light"] }}
                 >
-                  Weddings & Celebrations
+                  Weddings &amp; Celebrations
                 </span>
               </div>
             </Link>
 
-            {/* Desktop Menu (Shown from xl: 1280px+ so tablets & small laptops never clip links) */}
-            <div ref={desktopNavRef} className="hidden xl:flex items-center gap-0.5 2xl:gap-2">
+            {/* Desktop Menu (Shown from xl: 1280px+ with guaranteed room for all links) */}
+            <div ref={desktopNavRef} className="hidden xl:flex items-center gap-0.5 2xl:gap-1.5 min-w-0">
               {/* Catering ▾ Mega Menu Trigger */}
               <div
                 className="relative"
@@ -198,7 +198,7 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={() => handleToggleMenu("catering")}
-                  className={`nav-menu-item flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-gray-800 hover:text-emerald-700 hover:bg-emerald-50/70 transition-all ${
+                  className={`nav-menu-item flex items-center gap-1 px-2 2xl:px-3 py-1.5 rounded-xl text-gray-800 hover:text-emerald-700 hover:bg-emerald-50/70 transition-all ${
                     openMegaMenu === "catering" || pathname.includes("-catering")
                       ? "text-emerald-700 bg-emerald-50/80 font-bold"
                       : ""
@@ -359,7 +359,7 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={() => handleToggleMenu("decoration")}
-                  className={`nav-menu-item flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/70 transition-all ${
+                  className={`nav-menu-item flex items-center gap-1 px-2 2xl:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/70 transition-all ${
                     openMegaMenu === "decoration" || pathname.includes("-decor") || pathname.includes("-decoration") || pathname.includes("stage-backdrop")
                       ? "text-rose-600 bg-rose-50/80 font-bold"
                       : ""
@@ -554,7 +554,7 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={() => handleToggleMenu("wedding")}
-                  className={`nav-menu-item flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
+                  className={`nav-menu-item flex items-center gap-1 px-2 2xl:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
                     openMegaMenu === "wedding" || pathname.includes("-wedding") || pathname.includes("-ceremony") || pathname.includes("-function") || pathname.includes("-party")
                       ? "text-rose-600 bg-rose-50/70"
                       : ""
@@ -747,7 +747,7 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={() => handleToggleMenu("corporate")}
-                  className={`nav-menu-item flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
+                  className={`nav-menu-item flex items-center gap-1 px-2 2xl:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
                     openMegaMenu === "corporate" || pathname.includes("-hall") || pathname.includes("-events") || pathname.includes("-meet")
                       ? "text-rose-600 bg-rose-50/70"
                       : ""
@@ -758,7 +758,7 @@ export default function Navbar() {
                       : {}
                   }
                 >
-                  <span>Corporate Event</span>
+                  <span>Corporate<span className="hidden 2xl:inline"> Event</span></span>
                   <ChevronDown
                     className={`w-4 h-4 transition-transform duration-200 ${
                       openMegaMenu === "corporate" ? "rotate-180 text-rose-500" : "text-gray-400"
@@ -936,7 +936,7 @@ export default function Navbar() {
               {/* Services */}
               <Link
                 href="/services"
-                className={`nav-menu-item relative px-2.5 lg:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
+                className={`nav-menu-item relative px-2 2xl:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
                   pathname === "/services" ? "text-rose-600 bg-rose-50/70" : ""
                 }`}
                 style={pathname === "/services" ? { color: theme.vars["--c-primary"] } : {}}
@@ -947,7 +947,7 @@ export default function Navbar() {
               {/* Gallery */}
               <Link
                 href="/gallery"
-                className={`nav-menu-item relative px-2.5 lg:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
+                className={`nav-menu-item relative px-2 2xl:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
                   pathname === "/gallery" ? "text-rose-600 bg-rose-50/70" : ""
                 }`}
                 style={pathname === "/gallery" ? { color: theme.vars["--c-primary"] } : {}}
@@ -958,7 +958,7 @@ export default function Navbar() {
               {/* Catalog */}
               <Link
                 href="/catalog"
-                className={`nav-menu-item relative px-2.5 lg:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
+                className={`nav-menu-item relative px-2 2xl:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
                   pathname?.startsWith("/catalog") ? "text-rose-600 bg-rose-50/70" : ""
                 }`}
                 style={pathname?.startsWith("/catalog") ? { color: theme.vars["--c-primary"] } : {}}
@@ -969,7 +969,7 @@ export default function Navbar() {
               {/* Blog */}
               <Link
                 href="/blog"
-                className={`nav-menu-item relative px-2.5 lg:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
+                className={`nav-menu-item relative px-2 2xl:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
                   pathname === "/blog" ? "text-rose-600 bg-rose-50/70" : ""
                 }`}
                 style={pathname === "/blog" ? { color: theme.vars["--c-primary"] } : {}}
@@ -980,7 +980,7 @@ export default function Navbar() {
               {/* Contact */}
               <Link
                 href="/contact"
-                className={`nav-menu-item relative px-2.5 lg:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
+                className={`nav-menu-item relative px-2 2xl:px-3 py-1.5 rounded-xl text-gray-800 hover:text-rose-600 hover:bg-rose-50/60 transition-all ${
                   pathname === "/contact" ? "text-rose-600 bg-rose-50/70" : ""
                 }`}
                 style={pathname === "/contact" ? { color: theme.vars["--c-primary"] } : {}}
@@ -989,14 +989,14 @@ export default function Navbar() {
               </Link>
 
               {/* Theme Picker */}
-              <div className="ml-1">
+              <div className="ml-0.5 shrink-0">
                 <ThemePicker />
               </div>
 
               {/* Book Now Button */}
               <button
                 onClick={() => router.push("/book")}
-                className="ml-2 px-5 lg:px-6 py-2.5 text-white rounded-full transition-all duration-200 shadow-md hover:shadow-lg hover:scale-105 active:scale-95 font-bold text-sm lg:text-[15px] whitespace-nowrap cursor-pointer"
+                className="ml-1.5 2xl:ml-2 px-4 2xl:px-6 py-2 2xl:py-2.5 text-white rounded-full transition-all duration-200 shadow-md hover:shadow-lg hover:scale-105 active:scale-95 font-bold text-[13px] 2xl:text-[15px] whitespace-nowrap shrink-0 cursor-pointer"
                 style={{
                   background: `linear-gradient(to right, ${theme.vars["--c-primary"]}, ${theme.vars["--c-primary-dark"]})`,
                 }}
@@ -1246,6 +1246,8 @@ export default function Navbar() {
                 <ShieldCheck className="w-4 h-4 text-rose-700" />
                 <span>Admin Login</span>
               </button>
+
+              <ThemePicker mobileInline />
             </div>
           </div>
         </div>
