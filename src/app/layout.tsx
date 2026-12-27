@@ -123,7 +123,6 @@ export default async function RootLayout({
   return (
     <html
       lang="en-IN"
-      className="scroll-smooth"
     >
       <head>
         {/* ── PWA Manifest and Theme ── */}

@@ -74,10 +74,11 @@ export default function FloatingWhatsAppButton({ customMessage, customTooltip }:
   return (
     <aside
       aria-label="Direct WhatsApp Consultation"
-      className="fixed z-50 right-4 md:right-8 bottom-20 md:bottom-8 flex items-center group select-none"
+      className="fixed z-50 right-4 md:right-8 bottom-20 md:bottom-8 flex items-center group select-none will-change-transform"
+      style={{ transform: "translateZ(0)" }}
     >
       {/* Tooltip / Label visible on desktop hover or mobile tap */}
-      <div className="hidden md:flex items-center gap-2 mr-3 px-3.5 py-1.5 rounded-full bg-white/95 backdrop-blur-md shadow-lg border border-emerald-100 text-emerald-950 text-xs font-semibold opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all duration-300 pointer-events-none whitespace-nowrap">
+      <div className="hidden md:flex items-center gap-2 mr-3 px-3.5 py-1.5 rounded-full bg-white shadow-lg border border-emerald-100 text-emerald-950 text-xs font-semibold opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-[opacity,transform] duration-200 pointer-events-none whitespace-nowrap">
         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
         <span suppressHydrationWarning>{finalTooltip || "Chat: Instant Enquiry"}</span>
       </div>

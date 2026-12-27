@@ -1,9 +1,8 @@
 "use client";
 
 import { motion } from "motion/react";
-import Script from "next/script";
 import { Calendar, User, Phone, Mail, MessageSquare, CircleCheck, PartyPopper, CheckCircle2, Loader2, MapPin, ExternalLink } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import { queueOfflineInquiry } from "@/lib/cache/idb";
 import { useSettings } from "@/context/SettingsContext";
 
@@ -15,24 +14,12 @@ const WhatsAppIcon = () => (
   </svg>
 );
 
-interface TurnstileInstance {
-  render: (container: HTMLElement | string, options: Record<string, unknown>) => string;
-}
-
-declare global {
-  interface Window {
-    turnstile?: TurnstileInstance;
-    onTurnstileSuccess?: (token: string) => void;
-  }
-}
-
 interface BookConsultationProps {
   formOnly?: boolean;
 }
 
 export default function BookConsultation({ formOnly = false }: BookConsultationProps = {}) {
   const { phone, telLink, getWhatsAppLink, email, address, googleMapUrl } = useSettings();
-  const captchaRef = useRef<HTMLDivElement>(null);
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -40,50 +27,12 @@ export default function BookConsultation({ formOnly = false }: BookConsultationP
     date: "",
     eventType: "Wedding",
     message: "",
-    captchaToken: "",
   });
 
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [isOfflineSubmission, setIsOfflineSubmission] = useState(false);
   const [submitError, setSubmitError] = useState("");
-
-  useEffect(() => {
-    window.onTurnstileSuccess = (token: string) => {
-      setFormData((prev) => ({ ...prev, captchaToken: token }));
-    };
-
-    return () => {
-      delete window.onTurnstileSuccess;
-    };
-  }, []);
-
-  const renderCaptcha = () => {
-    if (captchaRef.current && window.turnstile && process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) {
-      if (captchaRef.current.innerHTML === "") {
-        try {
-          const isNarrow = typeof window !== "undefined" && window.innerWidth < 350;
-          window.turnstile.render(captchaRef.current, {
-            sitekey: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
-            callback: (token: string) => {
-              if (window.onTurnstileSuccess) window.onTurnstileSuccess(token);
-            },
-            theme: "light",
-            size: isNarrow ? "compact" : "flexible",
-            appearance: "always",
-          });
-        } catch (error) {
-          console.error("Turnstile render error:", error);
-        }
-      }
-    }
-  };
-
-  useEffect(() => {
-    if (window.turnstile) {
-      renderCaptcha();
-    }
-  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,7 +65,6 @@ export default function BookConsultation({ formOnly = false }: BookConsultationP
           date: "",
           eventType: "Wedding",
           message: "",
-          captchaToken: "",
         });
       } catch (err) {
         console.error("Error saving offline inquiry:", err);
@@ -146,7 +94,6 @@ export default function BookConsultation({ formOnly = false }: BookConsultationP
           date: "",
           eventType: "Wedding",
           message: "",
-          captchaToken: "",
         });
       } else {
         setSubmitError(result.message || "Something went wrong. Please call us directly.");
@@ -312,13 +259,6 @@ export default function BookConsultation({ formOnly = false }: BookConsultationP
             />
           </div>
 
-          {/* Cloudflare Turnstile placeholder with layout-shift prevention */}
-          {process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
-            <div className="turnstile-wrapper my-1 w-full overflow-hidden flex items-center justify-center">
-              <div ref={captchaRef} className="turnstile-container"></div>
-            </div>
-          )}
-
           <button
             type="submit"
             disabled={submitting}
@@ -347,32 +287,11 @@ export default function BookConsultation({ formOnly = false }: BookConsultationP
   );
 
   if (formOnly) {
-    return (
-      <>
-        {process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
-          <Script
-            src="https://challenges.cloudflare.com/turnstile/v0/api.js"
-            async
-            defer
-            onLoad={renderCaptcha}
-          />
-        )}
-        {formCard}
-      </>
-    );
+    return formCard;
   }
 
   return (
     <>
-      {process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY && (
-        <Script
-          src="https://challenges.cloudflare.com/turnstile/v0/api.js"
-          async
-          defer
-          onLoad={renderCaptcha}
-        />
-      )}
-
       <section
         className="py-8 md:py-20 relative overflow-hidden"
         id="consultation"
@@ -425,7 +344,7 @@ export default function BookConsultation({ formOnly = false }: BookConsultationP
                 </div>
 
                 {/* Compact Contact Info Card */}
-                <div className="bg-white/95 backdrop-blur-md p-3 sm:p-3.5 shadow-sm border border-rose-100 rounded-2xl grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="bg-white p-3 sm:p-3.5 shadow-sm border border-rose-100 rounded-2xl grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {/* Phone */}
                   <a
                     suppressHydrationWarning
@@ -488,7 +407,7 @@ export default function BookConsultation({ formOnly = false }: BookConsultationP
                     href={googleMapUrl || "https://maps.app.goo.gl/oxD7riczpGY7z4LJ7"}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="absolute top-2.5 right-2.5 z-10 px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/95 text-rose-600 border border-rose-200/80 shadow-md backdrop-blur-md flex items-center gap-1 hover:bg-rose-600 hover:text-white transition-all group/btn"
+                    className="absolute top-2.5 right-2.5 z-10 px-2.5 py-1 rounded-full text-[10px] font-bold bg-white text-rose-600 border border-rose-200/80 shadow-md flex items-center gap-1 hover:bg-rose-600 hover:text-white transition-colors group/btn"
                   >
                     <span>Open in Maps</span>
                     <ExternalLink className="w-2.5 h-2.5 group-hover/btn:translate-x-0.5 transition-transform" />

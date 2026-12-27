@@ -115,7 +115,7 @@ export default function HeroCarousel({ slides: propSlides }: { slides?: HeroSlid
         <button
           onClick={() => sliderRef.current?.slickPrev()}
           aria-label="Previous slide"
-          className="absolute left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/30 backdrop-blur-sm border border-white/20 text-white flex items-center justify-center hover:bg-black/50 transition text-xl font-light"
+          className="absolute left-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center hover:bg-black/65 transition-colors text-xl font-light"
         >
           ‹
         </button>
@@ -126,7 +126,7 @@ export default function HeroCarousel({ slides: propSlides }: { slides?: HeroSlid
         <button
           onClick={() => sliderRef.current?.slickNext()}
           aria-label="Next slide"
-          className="absolute right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/30 backdrop-blur-sm border border-white/20 text-white flex items-center justify-center hover:bg-black/50 transition text-xl font-light"
+          className="absolute right-4 top-1/2 -translate-y-1/2 z-30 w-10 h-10 md:w-12 md:h-12 rounded-full bg-black/45 border border-white/25 text-white flex items-center justify-center hover:bg-black/65 transition-colors text-xl font-light"
         >
           ›
         </button>
@@ -204,7 +204,7 @@ export default function HeroCarousel({ slides: propSlides }: { slides?: HeroSlid
         className="absolute bottom-12 sm:bottom-16 left-1/2 -translate-x-1/2 z-30 flex md:hidden xl:flex flex-col items-center gap-1 text-white/90 hover:text-white transition-colors"
       >
         <span className="text-[10px] font-semibold uppercase tracking-[0.2em] hero-subtitle-shadow">Scroll</span>
-        <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/40 bg-black/30 backdrop-blur-sm animate-bounce">
+        <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/40 bg-black/45 animate-bounce will-change-transform">
           <ChevronDown className="h-5 w-5" />
         </span>
       </button>

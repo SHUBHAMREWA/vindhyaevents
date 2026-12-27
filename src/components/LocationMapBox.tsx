@@ -37,7 +37,7 @@ export default function LocationMapBox({
           target="_blank"
           rel="noopener noreferrer"
           title="Open in Google Maps"
-          className="absolute top-2 right-2 z-10 px-2.5 py-0.5 rounded-full text-[9px] font-bold bg-black/85 text-amber-300 border border-amber-400/40 backdrop-blur-md flex items-center gap-1 shadow-sm hover:bg-amber-500 hover:text-black transition-colors"
+          className="absolute top-2 right-2 z-10 px-2.5 py-0.5 rounded-full text-[9px] font-bold bg-black/90 text-amber-300 border border-amber-400/40 flex items-center gap-1 shadow-sm hover:bg-amber-500 hover:text-black transition-colors"
         >
           <span>Maps</span>
           <ExternalLink className="w-2.5 h-2.5" />
@@ -82,7 +82,7 @@ export default function LocationMapBox({
 
       {/* Top Left: Live Location Badge */}
       <div className="absolute top-3 left-3 z-10 pointer-events-none">
-        <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-white/95 text-gray-800 shadow-md border border-gray-200/80 backdrop-blur-md flex items-center gap-1.5">
+        <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-white text-gray-800 shadow-md border border-gray-200/80 flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span>Office & Studio</span>
         </span>
@@ -105,7 +105,7 @@ export default function LocationMapBox({
         href={mapUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="absolute bottom-0 inset-x-0 p-3.5 bg-white/95 backdrop-blur-md border-t border-gray-200/80 transition-colors hover:bg-white"
+        className="absolute bottom-0 inset-x-0 p-3.5 bg-white border-t border-gray-200/80 transition-colors hover:bg-gray-50"
       >
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">

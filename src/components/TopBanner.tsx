@@ -32,6 +32,7 @@ export default function TopBanner() {
       style={{
         background:
           "linear-gradient(to right, var(--c-banner-from), var(--c-primary), var(--c-banner-to))",
+        transform: "translateZ(0)",
       }}
     >
       <div className="w-full max-w-[1440px] mx-auto px-3 sm:px-4 xl:px-5 2xl:px-8 h-full flex items-center">

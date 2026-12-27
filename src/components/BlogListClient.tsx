@@ -236,7 +236,7 @@ export default function BlogListClient({
                       />
                       <div className="absolute top-4 left-4">
                         <span
-                          className="px-3 py-1 bg-white/95 backdrop-blur-sm rounded-full text-xs font-semibold shadow-sm"
+                          className="px-3 py-1 bg-white/95 rounded-full text-xs font-semibold shadow-sm"
                           style={{ color: "var(--c-primary)" }}
                         >
                           {post.category}

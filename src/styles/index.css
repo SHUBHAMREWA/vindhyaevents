@@ -361,46 +361,6 @@ button:disabled,
   scrollbar-width: none;
 }
 
-/* Cloudflare Turnstile Responsive Centering & Layout Stability */
-.turnstile-wrapper {
-  min-height: 65px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  max-width: 100%;
-  overflow: hidden;
-}
-
-.turnstile-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  max-width: 100%;
-}
-
-.turnstile-container > div,
-.turnstile-container iframe {
-  max-width: 100% !important;
-  margin: 0 auto !important;
-  border-radius: 8px;
-}
-
-@media (max-width: 380px) {
-  .turnstile-container {
-    transform: scale(0.92);
-    transform-origin: center center;
-  }
-}
-
-@media (max-width: 340px) {
-  .turnstile-container {
-    transform: scale(0.84);
-    transform-origin: center center;
-  }
-}
-
 h1, h2, h3, h4, h5, h6, .font-serif {
   font-family: var(--font-playfair), Georgia, serif;
 }
@@ -420,6 +380,20 @@ body {
   -webkit-overflow-scrolling: touch;
   touch-action: auto;
   background-color: var(--c-bg, #F8F4E3);
+}
+
+/* Promote fixed mobile bottom nav to its own compositor layer for silky scrolling */
+.mobile-bottom-nav {
+  transform: translateZ(0);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Custom Slick Carousel Styles */

@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const PINK = "#FF3CAC";
 const PURPLE = "#784BA0";
 const ORANGE = "#FF8C00";
 const COLORS = [PINK, PURPLE, ORANGE];
-const MAX_PARTICLES = 120;
+const MAX_PARTICLES = 90;
 
 interface Particle {
   x: number;
@@ -21,10 +21,22 @@ interface Particle {
 
 export default function CustomCursor() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [enabled, setEnabled] = useState(false);
 
+  // Only enable on devices with a real mouse / fine pointer (never on touch-only mobile/tablets)
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+    setEnabled(finePointer.matches);
+
+    const onChange = (e: MediaQueryListEvent) => setEnabled(e.matches);
+    finePointer.addEventListener?.("change", onChange);
+    return () => finePointer.removeEventListener?.("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -43,61 +55,6 @@ export default function CustomCursor() {
     let rafId = 0;
     let running = false;
 
-    const startLoop = () => {
-      if (running) return;
-      running = true;
-      rafId = requestAnimationFrame(tick);
-    };
-
-    const spawnParticles = (x: number, y: number, count: number, spread = 2.5) => {
-      for (let i = 0; i < count; i++) {
-        if (particles.length >= MAX_PARTICLES) {
-          particles.shift();
-        }
-        const color = COLORS[Math.floor(Math.random() * COLORS.length)];
-        particles.push({
-          x: x + (Math.random() - 0.5) * 10,
-          y: y + (Math.random() - 0.5) * 10,
-          vx: (Math.random() - 0.5) * spread,
-          vy: Math.random() * 2 + 0.6,
-          rx: Math.random() * 4 + 2.5,
-          color,
-          alpha: 0.85,
-          decay: 0.022,
-        });
-      }
-      startLoop();
-    };
-
-    const onMouseMove = (e: MouseEvent) => {
-      const now = performance.now();
-      if (now - lastSpawn < 30) return;
-      lastSpawn = now;
-      spawnParticles(e.clientX, e.clientY, 2);
-    };
-
-    const onTouchStart = (e: TouchEvent) => {
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        const t = e.changedTouches[i];
-        spawnParticles(t.clientX, t.clientY, 5, 3.6);
-      }
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-      const now = performance.now();
-      if (now - lastSpawn < 28) return;
-      lastSpawn = now;
-      for (let i = 0; i < e.touches.length; i++) {
-        const t = e.touches[i];
-        spawnParticles(t.clientX, t.clientY, 2, 2.8);
-      }
-    };
-
-    // Passive listeners ensure smooth, unblocked mobile/tablet touch scrolling
-    document.addEventListener("mousemove", onMouseMove, { passive: true });
-    document.addEventListener("touchstart", onTouchStart, { passive: true });
-    document.addEventListener("touchmove", onTouchMove, { passive: true });
-
     const tick = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -112,14 +69,13 @@ export default function CustomCursor() {
           continue;
         }
 
-        ctx.save();
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.rx, 0, Math.PI * 2);
         ctx.fillStyle = p.color;
         ctx.globalAlpha = p.alpha;
         ctx.fill();
-        ctx.restore();
       }
+      ctx.globalAlpha = 1;
 
       if (particles.length > 0) {
         rafId = requestAnimationFrame(tick);
@@ -128,14 +84,46 @@ export default function CustomCursor() {
       }
     };
 
+    const startLoop = () => {
+      if (running) return;
+      running = true;
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      const now = performance.now();
+      if (now - lastSpawn < 32) return;
+      lastSpawn = now;
+
+      for (let i = 0; i < 2; i++) {
+        if (particles.length >= MAX_PARTICLES) {
+          particles.shift();
+        }
+        particles.push({
+          x: e.clientX + (Math.random() - 0.5) * 10,
+          y: e.clientY + (Math.random() - 0.5) * 10,
+          vx: (Math.random() - 0.5) * 2.4,
+          vy: Math.random() * 2 + 0.6,
+          rx: Math.random() * 3.5 + 2.2,
+          color: COLORS[Math.floor(Math.random() * COLORS.length)],
+          alpha: 0.85,
+          decay: 0.024,
+        });
+      }
+      startLoop();
+    };
+
+    // Mouse-only listener: zero touchstart/touchmove work during finger scrolling
+    document.addEventListener("mousemove", onMouseMove, { passive: true });
+
     return () => {
       cancelAnimationFrame(rafId);
       document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("touchstart", onTouchStart);
-      document.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("resize", resize);
     };
-  }, []);
+  }, [enabled]);
+
+  if (!enabled) return null;
 
   return (
     <canvas

@@ -131,7 +131,7 @@ export default function BlogPreview({ blogs = [] }: BlogPreviewProps) {
                     />
                     <div className="absolute top-3 left-3">
                       <span
-                        className="px-3 py-1 bg-white/90 backdrop-blur-sm rounded-full text-xs font-semibold shadow-sm"
+                        className="px-3 py-1 bg-white/95 rounded-full text-xs font-semibold shadow-sm"
                         style={{ color: "var(--c-primary)" }}
                       >
                         {post.category}

@@ -6,7 +6,7 @@ import { sendConsultationEmails } from "@/lib/backendhelper/email";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { captchaToken, name, email, phone, date, eventType, message, guestCount, budget } = body;
+    const { name, email, phone, date, eventType, message, guestCount, budget } = body;
 
     // Validate phone and name
     if (!name || !name.trim()) {
@@ -21,31 +21,6 @@ export async function POST(req: NextRequest) {
         { success: false, message: "Please provide a contact phone number" },
         { status: 400 }
       );
-    }
-
-    // Optional Turnstile Verification if token or secret is configured
-    if (process.env.TURNSTILE_SECRET_KEY && captchaToken) {
-      try {
-        const verifyRes = await fetch(
-          "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-          {
-            method: "POST",
-            body: new URLSearchParams({
-              secret: process.env.TURNSTILE_SECRET_KEY,
-              response: captchaToken,
-            }),
-          }
-        );
-        const captchaResult = await verifyRes.json();
-        if (!captchaResult.success) {
-          return NextResponse.json(
-            { success: false, message: "Security verification failed. Please try again." },
-            { status: 403 }
-          );
-        }
-      } catch (captchaErr) {
-        console.warn("Turnstile check warning:", captchaErr);
-      }
     }
 
     // 1. Save to MongoDB
