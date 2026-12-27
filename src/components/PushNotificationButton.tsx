@@ -8,6 +8,7 @@ import {
   getNotificationPermission,
   isPushSupported,
   subscribeBrowserToPush,
+  syncGrantedPushSubscription,
   unsubscribeBrowserFromPush,
   type PushPermissionState,
 } from "@/lib/pushClient";
@@ -40,7 +41,11 @@ export default function PushNotificationButton({
     const perm = getNotificationPermission();
     setPermission(perm);
     if (perm === "granted") {
-      const sub = await getCurrentPushSubscription();
+      let sub = await getCurrentPushSubscription();
+      if (!sub) {
+        const synced = await syncGrantedPushSubscription();
+        if (synced) sub = await getCurrentPushSubscription();
+      }
       setSubscribed(Boolean(sub));
     } else {
       setSubscribed(false);

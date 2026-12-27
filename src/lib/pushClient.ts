@@ -66,13 +66,46 @@ export function markPromptDismissed() {
 
 export async function ensurePushServiceWorker(): Promise<ServiceWorkerRegistration> {
   const existing = await navigator.serviceWorker.getRegistration("/");
-  if (existing) {
-    await navigator.serviceWorker.ready;
+  if (existing && existing.active) {
+    // Trigger background update check if a newer sw.js exists (e.g. v7 -> v8)
+    existing.update().catch(() => {});
     return existing;
   }
   const registered = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-  await navigator.serviceWorker.ready;
+  await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<ServiceWorkerRegistration>((_, reject) =>
+      window.setTimeout(() => reject(new Error("Service worker activation timed out. Please refresh the page and try again.")), 12000)
+    ),
+  ]);
   return registered;
+}
+
+function keysMatch(a: Uint8Array, b: ArrayBuffer | null): boolean {
+  if (!b) return false;
+  const view = new Uint8Array(b);
+  if (a.length !== view.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== view[i]) return false;
+  }
+  return true;
+}
+
+async function saveSubscriptionToServer(subscription: PushSubscription): Promise<void> {
+  const subJson = subscription.toJSON();
+  const saveRes = await fetch("/api/public/push/subscribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      subscription: subJson,
+      isStandalone: isStandaloneMode(),
+    }),
+  });
+  const saveData = await saveRes.json().catch(() => ({}));
+
+  if (!saveRes.ok || !saveData?.success) {
+    throw new Error(saveData?.message || "Failed to save notification subscription.");
+  }
 }
 
 export async function getCurrentPushSubscription(): Promise<PushSubscription | null> {
@@ -130,31 +163,38 @@ export async function subscribeBrowserToPush(): Promise<{
     }
 
     const registration = await ensurePushServiceWorker();
+    const applicationServerKey = urlBase64ToUint8Array(keyData.publicKey);
     let subscription = await registration.pushManager.getSubscription();
 
-    const applicationServerKey = urlBase64ToUint8Array(keyData.publicKey);
+    // If an old subscription exists with a different VAPID key, replace it cleanly
+    if (subscription && subscription.options?.applicationServerKey) {
+      if (!keysMatch(applicationServerKey, subscription.options.applicationServerKey)) {
+        await subscription.unsubscribe().catch(() => {});
+        subscription = null;
+      }
+    }
 
     if (!subscription) {
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: applicationServerKey as BufferSource,
-      });
+      try {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: applicationServerKey as BufferSource,
+        });
+      } catch (subErr) {
+        // Retry once after clearing any stale subscription (handles InvalidStateError)
+        const stale = await registration.pushManager.getSubscription().catch(() => null);
+        if (stale) {
+          await stale.unsubscribe().catch(() => {});
+        }
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: applicationServerKey as BufferSource,
+        });
+        if (!subscription) throw subErr;
+      }
     }
 
-    const subJson = subscription.toJSON();
-    const saveRes = await fetch("/api/public/push/subscribe", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subscription: subJson,
-        isStandalone: isStandaloneMode(),
-      }),
-    });
-    const saveData = await saveRes.json();
-
-    if (!saveRes.ok || !saveData?.success) {
-      throw new Error(saveData?.message || "Failed to save notification subscription.");
-    }
+    await saveSubscriptionToServer(subscription);
 
     try {
       localStorage.removeItem(PUSH_DISMISSED_KEY);
@@ -170,11 +210,39 @@ export async function subscribeBrowserToPush(): Promise<{
     };
   } catch (err) {
     emitPushStateChanged();
+    const rawMsg = (err as Error).message || "";
+    const friendlyMsg = /push service error/i.test(rawMsg)
+      ? "Browser push service rejected the subscription (check Brave Shields / Incognito / VPN or try regular Chrome)."
+      : rawMsg || "Could not subscribe to notifications.";
     return {
       ok: false,
       permission,
-      message: (err as Error).message || "Could not subscribe to notifications.",
+      message: friendlyMsg,
     };
+  }
+}
+
+/**
+ * If the user ALREADY allowed notifications via browser settings / address bar,
+ * silently ensure pushManager is subscribed and saved in MongoDB.
+ */
+export async function syncGrantedPushSubscription(): Promise<boolean> {
+  if (!isPushSupported() || Notification.permission !== "granted") return false;
+  try {
+    const syncFlagKey = "riwaj_push_last_synced_at";
+    const lastSynced = Number(sessionStorage.getItem(syncFlagKey) || "0");
+    if (Date.now() - lastSynced < 60_000) {
+      const existingSub = await getCurrentPushSubscription();
+      if (existingSub) return true;
+    }
+
+    const res = await subscribeBrowserToPush();
+    if (res.ok) {
+      sessionStorage.setItem(syncFlagKey, String(Date.now()));
+    }
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 

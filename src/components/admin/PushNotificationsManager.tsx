@@ -25,6 +25,14 @@ import {
   Image as ImageIcon,
   X,
 } from "lucide-react";
+import {
+  getCurrentPushSubscription,
+  getNotificationPermission,
+  isPushSupported,
+  subscribeBrowserToPush,
+  syncGrantedPushSubscription,
+  type PushPermissionState,
+} from "@/lib/pushClient";
 
 interface PushSubscriber {
   _id: string;
@@ -136,6 +144,25 @@ export default function PushNotificationsManager({
   const [subjectDraft, setSubjectDraft] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [subscribingDevice, setSubscribingDevice] = useState(false);
+  const [devicePermission, setDevicePermission] = useState<PushPermissionState>("default");
+  const [deviceSubscribed, setDeviceSubscribed] = useState(false);
+
+  const checkDeviceStatus = useCallback(async () => {
+    if (!isPushSupported()) {
+      setDevicePermission("unsupported");
+      setDeviceSubscribed(false);
+      return;
+    }
+    const perm = getNotificationPermission();
+    setDevicePermission(perm);
+    if (perm === "granted") {
+      const sub = await getCurrentPushSubscription();
+      setDeviceSubscribed(Boolean(sub));
+    } else {
+      setDeviceSubscribed(false);
+    }
+  }, []);
 
   const notify = (type: "success" | "error", text: string) => {
     setToast({ type, text });
@@ -173,8 +200,33 @@ export default function PushNotificationsManager({
   );
 
   useEffect(() => {
-    fetchPushData(false);
-  }, [fetchPushData]);
+    const init = async () => {
+      // If admin already allowed notifications in Chrome, auto-sync before loading list
+      if (isPushSupported() && getNotificationPermission() === "granted") {
+        await syncGrantedPushSubscription().catch(() => {});
+      }
+      await checkDeviceStatus();
+      await fetchPushData(false);
+    };
+    init();
+  }, [fetchPushData, checkDeviceStatus]);
+
+  const handleSubscribeThisDevice = async () => {
+    if (subscribingDevice) return;
+    setSubscribingDevice(true);
+    try {
+      const res = await subscribeBrowserToPush();
+      await checkDeviceStatus();
+      if (res.ok) {
+        notify("success", "This device is now subscribed and ready to receive notifications!");
+        await fetchPushData(true);
+      } else {
+        notify("error", res.message || "Could not subscribe this device.");
+      }
+    } finally {
+      setSubscribingDevice(false);
+    }
+  };
 
   useEffect(() => {
     if (refreshSignal > 0) {
@@ -394,15 +446,38 @@ export default function PushNotificationsManager({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => fetchPushData(true)}
-          disabled={refreshing || loading}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold shadow-sm transition-colors cursor-pointer disabled:opacity-60 self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-rose-600" : ""}`} />
-          <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {!deviceSubscribed && devicePermission !== "unsupported" && (
+            <button
+              type="button"
+              onClick={handleSubscribeThisDevice}
+              disabled={subscribingDevice}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {subscribingDevice ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <BellRing className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {subscribingDevice
+                  ? "Subscribing..."
+                  : devicePermission === "granted"
+                  ? "Sync This Device"
+                  : "Subscribe This Device"}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => fetchPushData(true)}
+            disabled={refreshing || loading}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-rose-600" : ""}`} />
+            <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
+          </button>
+        </div>
       </div>
 
       {/* Inline Toast */}
@@ -650,9 +725,30 @@ export default function PushNotificationsManager({
                     )}
                   </button>
                   {stats.active === 0 && (
-                    <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-2.5">
-                      No subscribers yet. Once visitors click &ldquo;Allow Notifications&rdquo; on the website (prompt appears after 3 seconds, or from the bell icon / menu), they will appear here.
-                    </p>
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-3 mt-2.5 space-y-2.5">
+                      <p className="text-[11px] text-amber-800 leading-relaxed">
+                        <strong>0 subscribers in database yet.</strong> Agar aapne Chrome address bar se Allow kiya hai, toh usse browser ka Push Subscription auto-save nahi hota. Neeche button click karke is device ko register karein aur turant test karein:
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleSubscribeThisDevice}
+                        disabled={subscribingDevice}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+                      >
+                        {subscribingDevice ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <BellRing className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {subscribingDevice
+                            ? "Subscribing this device..."
+                            : devicePermission === "granted"
+                            ? "Sync & Add This Device as Subscriber"
+                            : "Subscribe This Device Now"}
+                        </span>
+                      </button>
+                    </div>
                   )}
                 </div>
               </form>
@@ -749,8 +845,29 @@ export default function PushNotificationsManager({
               </div>
 
               {filteredSubscribers.length === 0 ? (
-                <div className="p-10 text-center text-sm text-gray-500">
-                  No push subscribers match your view yet.
+                <div className="p-10 text-center space-y-3">
+                  <p className="text-sm text-gray-500">
+                    No push subscribers match your view yet.
+                  </p>
+                  {devicePermission !== "unsupported" && (
+                    <button
+                      type="button"
+                      onClick={handleSubscribeThisDevice}
+                      disabled={subscribingDevice}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm cursor-pointer disabled:opacity-60"
+                    >
+                      {subscribingDevice ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <BellRing className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {devicePermission === "granted"
+                          ? "Sync This Device to Database"
+                          : "Subscribe This Device"}
+                      </span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="overflow-x-auto">

@@ -11,6 +11,7 @@ import {
   isPushSupported,
   markPromptDismissed,
   subscribeBrowserToPush,
+  syncGrantedPushSubscription,
   wasPromptRecentlyDismissed,
 } from "@/lib/pushClient";
 import { useTheme } from "@/context/ThemeContext";
@@ -25,8 +26,17 @@ export default function PushNotificationPrompt() {
   const isHiddenRoute = pathname?.startsWith("/admin") || pathname?.startsWith("/login");
 
   useEffect(() => {
-    if (isHiddenRoute || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
     if (!isPushSupported()) return;
+
+    // If user already granted permission (e.g. via Chrome lock icon / site settings),
+    // silently register pushManager subscription and persist it to MongoDB.
+    if (getNotificationPermission() === "granted") {
+      syncGrantedPushSubscription().catch(() => {});
+      return;
+    }
+
+    if (isHiddenRoute) return;
     if (getNotificationPermission() !== "default") return;
     if (wasPromptRecentlyDismissed()) return;
 
