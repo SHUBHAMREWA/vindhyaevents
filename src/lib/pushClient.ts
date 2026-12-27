@@ -1,8 +1,32 @@
 export type PushPermissionState = "default" | "granted" | "denied" | "unsupported";
 
 export const PUSH_DISMISSED_KEY = "riwaj_push_prompt_dismissed_at";
+export const PUSH_USER_DISABLED_KEY = "riwaj_push_user_disabled";
+export const PUSH_SYNCED_KEY = "riwaj_push_last_synced_at";
 export const PUSH_STATE_EVENT = "riwaj_push_state_changed";
 export const DISMISS_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+export function isUserManuallyDisabled(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(PUSH_USER_DISABLED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setUserManuallyDisabled(disabled: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    if (disabled) {
+      localStorage.setItem(PUSH_USER_DISABLED_KEY, "1");
+    } else {
+      localStorage.removeItem(PUSH_USER_DISABLED_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function isPushSupported(): boolean {
   if (typeof window === "undefined") return false;
@@ -196,8 +220,11 @@ export async function subscribeBrowserToPush(): Promise<{
 
     await saveSubscriptionToServer(subscription);
 
+    // Clear manual opt-out and dismiss flags because the user explicitly turned notifications ON
+    setUserManuallyDisabled(false);
     try {
       localStorage.removeItem(PUSH_DISMISSED_KEY);
+      sessionStorage.setItem(PUSH_SYNCED_KEY, String(Date.now()));
     } catch {
       // ignore
     }
@@ -206,7 +233,7 @@ export async function subscribeBrowserToPush(): Promise<{
     return {
       ok: true,
       permission: "granted",
-      message: "Notifications enabled! You'll now receive updates from RIWAJ Events.",
+      message: "Notifications turned ON! You'll receive updates even when the site is closed.",
     };
   } catch (err) {
     emitPushStateChanged();
@@ -223,14 +250,15 @@ export async function subscribeBrowserToPush(): Promise<{
 }
 
 /**
- * If the user ALREADY allowed notifications via browser settings / address bar,
- * silently ensure pushManager is subscribed and saved in MongoDB.
+ * If the user ALREADY allowed notifications via browser settings / address bar
+ * AND has NOT manually turned them off inside the website, silently ensure
+ * pushManager is subscribed and saved in MongoDB.
  */
 export async function syncGrantedPushSubscription(): Promise<boolean> {
   if (!isPushSupported() || Notification.permission !== "granted") return false;
+  if (isUserManuallyDisabled()) return false;
   try {
-    const syncFlagKey = "riwaj_push_last_synced_at";
-    const lastSynced = Number(sessionStorage.getItem(syncFlagKey) || "0");
+    const lastSynced = Number(sessionStorage.getItem(PUSH_SYNCED_KEY) || "0");
     if (Date.now() - lastSynced < 60_000) {
       const existingSub = await getCurrentPushSubscription();
       if (existingSub) return true;
@@ -238,7 +266,7 @@ export async function syncGrantedPushSubscription(): Promise<boolean> {
 
     const res = await subscribeBrowserToPush();
     if (res.ok) {
-      sessionStorage.setItem(syncFlagKey, String(Date.now()));
+      sessionStorage.setItem(PUSH_SYNCED_KEY, String(Date.now()));
     }
     return res.ok;
   } catch {
@@ -255,6 +283,14 @@ export async function unsubscribeBrowserFromPush(): Promise<{
   }
 
   try {
+    // Remember manual opt-out FIRST so no listener auto-resubscribes them
+    setUserManuallyDisabled(true);
+    try {
+      sessionStorage.removeItem(PUSH_SYNCED_KEY);
+    } catch {
+      // ignore
+    }
+
     const registration = await navigator.serviceWorker.getRegistration("/");
     const subscription = registration ? await registration.pushManager.getSubscription() : null;
 
@@ -269,8 +305,9 @@ export async function unsubscribeBrowserFromPush(): Promise<{
     }
 
     emitPushStateChanged();
-    return { ok: true, message: "Notifications turned off for this browser." };
+    return { ok: true, message: "Notifications turned OFF for this browser." };
   } catch (err) {
+    emitPushStateChanged();
     return {
       ok: false,
       message: (err as Error).message || "Could not unsubscribe.",

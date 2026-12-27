@@ -1,6 +1,6 @@
 // RIWAJ (Vindhya Events) Progressive Web App Service Worker
-const CACHE_NAME = "riwaj-pwa-v8";
-const RUNTIME_CACHE = "riwaj-runtime-v8";
+const CACHE_NAME = "riwaj-pwa-v9";
+const RUNTIME_CACHE = "riwaj-runtime-v9";
 
 const PRECACHE_URLS = [
   "/",
@@ -126,7 +126,7 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Push Notifications with Rich Image & Badge Icon support
+// Push Notifications with Rich Image, Fallback & Live In-App Broadcast
 self.addEventListener("push", (event) => {
   let payload = {
     title: "RIWAJ Events",
@@ -151,11 +151,11 @@ self.addEventListener("push", (event) => {
     body: payload.body,
     icon: payload.icon || "/icons/icon-192x192.png",
     badge: payload.badge || "/icons/badge-96x96.png",
-    image: payload.image || undefined,
     tag: payload.tag || "riwaj-notification",
     renotify: true,
+    requireInteraction: false,
     timestamp: payload.timestamp || Date.now(),
-    vibrate: [100, 50, 100],
+    vibrate: [150, 70, 150],
     data: {
       url: payload.url || "/",
     },
@@ -165,7 +165,39 @@ self.addEventListener("push", (event) => {
     ],
   };
 
-  event.waitUntil(self.registration.showNotification(payload.title, options));
+  if (payload.image) {
+    options.image = payload.image;
+  }
+
+  const showNotif = self.registration
+    .showNotification(payload.title || "RIWAJ Events", options)
+    .catch(() =>
+      // Safe minimal fallback for browsers that reject actions/vibrate/image
+      self.registration.showNotification(payload.title || "RIWAJ Events", {
+        body: payload.body,
+        icon: payload.icon || "/icons/icon-192x192.png",
+        data: { url: payload.url || "/" },
+      })
+    );
+
+  // Also broadcast to all open website tabs so an in-app popup appears immediately
+  const notifyOpenTabs = self.clients
+    .matchAll({ type: "window", includeUncontrolled: true })
+    .then((clientList) => {
+      for (const client of clientList) {
+        try {
+          client.postMessage({
+            type: "RIWAJ_PUSH_RECEIVED",
+            payload,
+          });
+        } catch {
+          // ignore
+        }
+      }
+    })
+    .catch(() => {});
+
+  event.waitUntil(Promise.all([showNotif, notifyOpenTabs]));
 });
 
 // Notification Click Handler

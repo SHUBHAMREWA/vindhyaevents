@@ -134,7 +134,7 @@ export async function POST(req: NextRequest) {
               payload,
               {
                 TTL: 86400, // 24h retry if user device is offline
-                urgency: "normal",
+                urgency: "high",
               }
             );
             sentCount += 1;

@@ -7,6 +7,7 @@ import {
   getCurrentPushSubscription,
   getNotificationPermission,
   isPushSupported,
+  isUserManuallyDisabled,
   subscribeBrowserToPush,
   syncGrantedPushSubscription,
   unsubscribeBrowserFromPush,
@@ -41,11 +42,11 @@ export default function PushNotificationButton({
     const perm = getNotificationPermission();
     setPermission(perm);
     if (perm === "granted") {
-      let sub = await getCurrentPushSubscription();
-      if (!sub) {
-        const synced = await syncGrantedPushSubscription();
-        if (synced) sub = await getCurrentPushSubscription();
+      if (isUserManuallyDisabled()) {
+        setSubscribed(false);
+        return;
       }
+      const sub = await getCurrentPushSubscription();
       setSubscribed(Boolean(sub));
     } else {
       setSubscribed(false);
@@ -53,7 +54,17 @@ export default function PushNotificationButton({
   }, []);
 
   useEffect(() => {
-    syncState();
+    // Only run initial auto-sync once on mount if user hasn't manually disabled
+    const init = async () => {
+      if (isPushSupported() && getNotificationPermission() === "granted" && !isUserManuallyDisabled()) {
+        const existing = await getCurrentPushSubscription();
+        if (!existing) {
+          await syncGrantedPushSubscription();
+        }
+      }
+      await syncState();
+    };
+    init();
     const handler = () => {
       syncState();
     };

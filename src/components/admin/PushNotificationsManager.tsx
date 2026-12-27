@@ -362,6 +362,39 @@ export default function PushNotificationsManager({
     }
   };
 
+  const handleLocalOsTest = async () => {
+    if (!isPushSupported()) {
+      notify("error", "Notifications are not supported in this browser.");
+      return;
+    }
+    if (Notification.permission !== "granted") {
+      notify("error", "Please allow/subscribe notifications on this device first.");
+      return;
+    }
+    try {
+      const reg = await navigator.serviceWorker.getRegistration("/");
+      if (reg && reg.active) {
+        await reg.showNotification("RIWAJ Local Banner Test", {
+          body: "Agar ye popup dikh raha hai, toh Chrome & Windows notifications ON hain!",
+          icon: "/icons/icon-192x192.png",
+          badge: "/icons/badge-96x96.png",
+          tag: `riwaj-local-test-${Date.now()}`,
+        });
+      } else {
+        new Notification("RIWAJ Local Banner Test", {
+          body: "Agar ye popup dikh raha hai, toh Chrome & Windows notifications ON hain!",
+          icon: "/icons/icon-192x192.png",
+        });
+      }
+      notify(
+        "success",
+        "Local OS test fired! Agar screen par banner nahi dikha, toh Windows/Phone Do Not Disturb ya Chrome notification settings check karein."
+      );
+    } catch (err) {
+      notify("error", `Local test error: ${(err as Error).message}`);
+    }
+  };
+
   const handleSaveSubject = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingSettings(true);
@@ -468,6 +501,15 @@ export default function PushNotificationsManager({
               </span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={handleLocalOsTest}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold shadow-sm transition-colors cursor-pointer"
+            title="Test whether Chrome/Windows OS allows showing notification banners"
+          >
+            <Monitor className="w-3.5 h-3.5" />
+            <span>Test OS Banner</span>
+          </button>
           <button
             type="button"
             onClick={() => fetchPushData(true)}
