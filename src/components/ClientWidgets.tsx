@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import FloatingWhatsAppButton from "@/components/FloatingWhatsAppButton";
+import PushNotificationPrompt from "@/components/PushNotificationPrompt";
 
 const CustomCursor = dynamic(() => import("@/components/CustomCursor"), { ssr: false });
 
@@ -32,6 +33,7 @@ export default function ClientWidgets() {
   return (
     <>
       <FloatingWhatsAppButton />
+      <PushNotificationPrompt />
       <CustomCursor />
     </>
   );

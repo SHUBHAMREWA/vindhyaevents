@@ -6,6 +6,7 @@ import { Mail, Phone, MapPin, Instagram, Facebook, Youtube } from "lucide-react"
 import { useSettings } from "@/context/SettingsContext";
 import LocationMapBox from "./LocationMapBox";
 import FooterPwaDownload from "./FooterPwaDownload";
+import PushNotificationButton from "./PushNotificationButton";
 
 const quickLinks = [
   { label: "Home", href: "/" },
@@ -79,6 +80,7 @@ export default function Footer() {
               Rewa aur pure Madhya Pradesh me aapke sapno ki shaadi aur events.
             </p>
             <FooterPwaDownload />
+            <PushNotificationButton variant="footer" />
           </div>
 
           {/* 2. Wedding Services */}

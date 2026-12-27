@@ -13,6 +13,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Plus,
+  RefreshCw,
   Trash2,
   Upload,
   X,
@@ -81,9 +82,16 @@ function discardUploads(images: CatalogImage[]) {
   }
 }
 
-export default function CatalogManager({ onCountChange }: { onCountChange?: (count: number) => void }) {
+export default function CatalogManager({
+  onCountChange,
+  refreshSignal,
+}: {
+  onCountChange?: (count: number) => void;
+  refreshSignal?: number;
+}) {
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<"all" | CatalogType>("all");
   const [editing, setEditing] = useState<CatalogItem | null>(null);
   const [saving, setSaving] = useState(false);
@@ -111,7 +119,8 @@ export default function CatalogManager({ onCountChange }: { onCountChange?: (cou
     setEditing(null);
   };
 
-  const load = async () => {
+  const load = async (isManual = false) => {
+    if (isManual) setRefreshing(true);
     try {
       const res = await fetch("/api/admin/catalog");
       const data = await res.json();
@@ -123,8 +132,16 @@ export default function CatalogManager({ onCountChange }: { onCountChange?: (cou
       console.error("Error fetching catalog:", err);
     } finally {
       setLoading(false);
+      if (isManual) setTimeout(() => setRefreshing(false), 300);
     }
   };
+
+  useEffect(() => {
+    if (refreshSignal && refreshSignal > 0) {
+      load(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshSignal]);
 
   useEffect(() => {
     load();
@@ -291,7 +308,17 @@ export default function CatalogManager({ onCountChange }: { onCountChange?: (cou
             . Hidden items stay saved but don&apos;t appear on the website.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => load(true)}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60 cursor-pointer"
+            title="Refresh only Catalog items"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin text-rose-600" : ""}`} />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
           <button
             onClick={() => openNew("occasion")}
             className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"

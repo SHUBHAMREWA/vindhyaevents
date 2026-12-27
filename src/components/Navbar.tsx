@@ -23,6 +23,7 @@ import SafeImage from "@/components/SafeImage";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import ThemePicker from "./ThemePicker";
+import PushNotificationButton from "./PushNotificationButton";
 import { useTheme } from "@/context/ThemeContext";
 import {
   CATERING_EVENTS,
@@ -988,8 +989,9 @@ export default function Navbar() {
                 <span>Contact</span>
               </Link>
 
-              {/* Theme Picker */}
-              <div className="ml-0.5 shrink-0">
+              {/* Notification Bell & Theme Picker */}
+              <div className="ml-0.5 flex items-center gap-1 shrink-0">
+                <PushNotificationButton variant="navbar" />
                 <ThemePicker />
               </div>
 
@@ -1235,6 +1237,8 @@ export default function Navbar() {
               >
                 Book Now
               </button>
+
+              <PushNotificationButton variant="menu" />
 
               <button
                 onClick={() => {

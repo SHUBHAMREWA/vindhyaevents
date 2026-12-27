@@ -12,6 +12,7 @@ import {
   Plus,
   Printer,
   Receipt,
+  RefreshCw,
   Search,
   Trash2,
   Wallet,
@@ -99,19 +100,27 @@ function whatsAppLink(bill: SavedBill) {
   return `https://wa.me/${digits}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 
-export default function BillManager({ onCountChange }: { onCountChange?: (count: number) => void }) {
+export default function BillManager({
+  onCountChange,
+  refreshSignal,
+}: {
+  onCountChange?: (count: number) => void;
+  refreshSignal?: number;
+}) {
   const { phone, email, address } = useSettings();
   const business: BusinessInfo = { name: "RIWAJ Weddings & Events", phone, email, address, website: "riwajweddings.com" };
 
   const [bills, setBills] = useState<SavedBill[]>([]);
   const [serviceNames, setServiceNames] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | PaymentStatus>("all");
   const [editor, setEditor] = useState<{ mode: EditorMode; bill: BillData; key: number } | null>(null);
   const [previewBill, setPreviewBill] = useState<SavedBill | null>(null);
 
-  const load = async () => {
+  const load = async (isManual = false) => {
+    if (isManual) setRefreshing(true);
     try {
       const res = await fetch("/api/admin/bills");
       const data = await res.json();
@@ -123,8 +132,16 @@ export default function BillManager({ onCountChange }: { onCountChange?: (count:
       console.error("Error fetching bills:", err);
     } finally {
       setLoading(false);
+      if (isManual) setTimeout(() => setRefreshing(false), 300);
     }
   };
+
+  useEffect(() => {
+    if (refreshSignal && refreshSignal > 0) {
+      load(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshSignal]);
 
   useEffect(() => {
     load();
@@ -224,6 +241,16 @@ export default function BillManager({ onCountChange }: { onCountChange?: (count:
           <p className="text-sm text-gray-500">Create bills for a single service or a full package, track advances and balances, and print them.</p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <button
+            type="button"
+            onClick={() => load(true)}
+            disabled={refreshing}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60 whitespace-nowrap cursor-pointer"
+            title="Refresh only Bills & History"
+          >
+            <RefreshCw className={`h-4 w-4 shrink-0 ${refreshing ? "animate-spin text-rose-600" : ""}`} />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
           <button
             onClick={() => open("quick")}
             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 sm:flex-none whitespace-nowrap"

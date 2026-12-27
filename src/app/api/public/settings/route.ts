@@ -53,6 +53,9 @@ export async function GET() {
       payPerWaApiKey: _ppwKey,
       payPerWaChannelId: _ppwChan,
       payPerWaBaseUrl: _ppwUrl,
+      vapidPublicKey: _vapidPub,
+      vapidPrivateKey: _vapidPriv,
+      vapidSubject: _vapidSub,
       ...publicSettings
     } = settings;
 

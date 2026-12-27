@@ -194,6 +194,7 @@ export default function CustomerCRM({
     }
   };
   const [viewMode, setViewMode] = useState<"table" | "grid">("table"); // Table is default as requested!
+  const [refreshingCustomers, setRefreshingCustomers] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
   const [isPhotoDragging, setIsPhotoDragging] = useState(false);
   const [professionInput, setProfessionInput] = useState("");
@@ -816,6 +817,23 @@ export default function CustomerCRM({
           >
             <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
             <span>Export Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              setRefreshingCustomers(true);
+              try {
+                await Promise.resolve(onRefresh());
+              } finally {
+                setTimeout(() => setRefreshingCustomers(false), 500);
+              }
+            }}
+            disabled={refreshingCustomers}
+            className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 font-bold text-xs hover:bg-gray-50 flex items-center justify-center gap-1.5 transition-colors shadow-2xs whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            title="Refresh only Customer CRM data"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${refreshingCustomers ? "animate-spin text-rose-600" : ""}`} />
+            <span>Refresh</span>
           </button>
           <button
             type="button"

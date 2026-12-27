@@ -58,10 +58,12 @@ import {
   Video,
   Film,
   Play,
+  BellRing,
 } from "lucide-react";
 import CustomerCRM from "@/components/admin/CustomerCRM";
 import BookingManagement from "@/components/admin/BookingManagement";
 import WhatsAppCenter from "@/components/admin/WhatsAppCenter";
+import PushNotificationsManager from "@/components/admin/PushNotificationsManager";
 import ImagePreviewStudio from "@/components/admin/ImagePreviewStudio";
 import CatalogManager from "@/components/admin/CatalogManager";
 import BillManager from "@/components/admin/bills/BillManager";
@@ -138,6 +140,7 @@ export default function AdminDashboardPage() {
     | "customers"
     | "bookings"
     | "whatsapp_logs"
+    | "push_notifications"
     | "vendors"
     | "works"
     | "hero_banner"
@@ -165,6 +168,10 @@ export default function AdminDashboardPage() {
   const [works, setWorks] = useState<any[]>([]);
   const [catalogCount, setCatalogCount] = useState<number | undefined>(undefined);
   const [billCount, setBillCount] = useState<number | undefined>(undefined);
+  const [catalogRefreshSignal, setCatalogRefreshSignal] = useState(0);
+  const [billRefreshSignal, setBillRefreshSignal] = useState(0);
+  const [pushCount, setPushCount] = useState<number | undefined>(undefined);
+  const [pushRefreshSignal, setPushRefreshSignal] = useState(0);
   const [subcategories, setSubcategories] = useState<any[]>([]);
   const [services, setServices] = useState<any[]>([]);
   const [blogs, setBlogs] = useState<any[]>([]);
@@ -199,6 +206,8 @@ export default function AdminDashboardPage() {
   const [startDateFilter, setStartDateFilter] = useState("");
   const [endDateFilter, setEndDateFilter] = useState("");
   const [viewInquiry, setViewInquiry] = useState<any | null>(null);
+  const [addingLeadToCRMId, setAddingLeadToCRMId] = useState<string | null>(null);
+  const [leadCrmNotice, setLeadCrmNotice] = useState<string>("");
   const [inquiryNoteDraft, setInquiryNoteDraft] = useState("");
 
   // Vendor CRM states
@@ -438,6 +447,7 @@ export default function AdminDashboardPage() {
         fetchGallery(),
         fetchCatalogCount(),
         fetchBillCount(),
+        fetchPushCount(),
         fetchTestimonials(),
         fetchTeam(),
         fetchSettings(),
@@ -460,34 +470,75 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // Refresh ONLY the currently active tab's data to avoid unnecessary API calls
   const handleRefreshAllData = async () => {
     if (refreshingData) return;
     setRefreshingData(true);
     setRefreshDone(false);
     try {
-      await Promise.all([
-        fetchInquiries(),
-        fetchCustomers(),
-        fetchBookings(),
-        fetchWhatsAppLogs(),
-        fetchVendors(),
-        fetchWorks(),
-        fetchSubcategories(),
-        fetchServices(),
-        fetchBlogs(),
-        fetchGallery(),
-        fetchCatalogCount(),
-        fetchBillCount(),
-        fetchTestimonials(),
-        fetchTeam(),
-        fetchSettings(),
-        fetchAdmins(),
-      ]);
-      router.refresh();
+      switch (activeTab) {
+        case "inquiries":
+          await fetchInquiries();
+          break;
+        case "customers":
+          await fetchCustomers();
+          break;
+        case "bookings":
+          await fetchBookings();
+          break;
+        case "whatsapp_logs":
+          await fetchWhatsAppLogs();
+          break;
+        case "push_notifications":
+          setPushRefreshSignal((n) => n + 1);
+          await fetchPushCount();
+          break;
+        case "vendors":
+          await fetchVendors();
+          break;
+        case "blogs":
+          await fetchBlogs();
+          break;
+        case "gallery":
+          await fetchGallery();
+          break;
+        case "catalog":
+          setCatalogRefreshSignal((n) => n + 1);
+          await fetchCatalogCount();
+          break;
+        case "bills":
+          setBillRefreshSignal((n) => n + 1);
+          await fetchBillCount();
+          break;
+        case "works":
+          await fetchWorks();
+          break;
+        case "subcategories":
+          await fetchSubcategories();
+          break;
+        case "services":
+          await fetchServices();
+          break;
+        case "testimonials":
+          await fetchTestimonials();
+          break;
+        case "team":
+          await fetchTeam();
+          break;
+        case "hero_banner":
+        case "settings":
+          await fetchSettings();
+          break;
+        case "admins":
+          await fetchAdmins();
+          break;
+        default:
+          await fetchInquiries();
+      }
       setRefreshDone(true);
-      setTimeout(() => setRefreshDone(false), 2500);
+      setTimeout(() => setRefreshDone(false), 2000);
     } catch (err) {
-      console.error("Error refreshing dashboard data:", err);
+      console.error("Error refreshing tab data:", err);
     } finally {
       setRefreshingData(false);
     }
@@ -526,6 +577,16 @@ export default function AdminDashboardPage() {
       if (data.success) setBillCount((data.bills || []).length);
     } catch (err) {
       console.error("Error fetching bills:", err);
+    }
+  };
+
+  const fetchPushCount = async () => {
+    try {
+      const res = await fetch("/api/admin/push");
+      const data = await res.json();
+      if (data.success) setPushCount(data.stats?.active ?? 0);
+    } catch (err) {
+      console.error("Error fetching push subscriber count:", err);
     }
   };
 
@@ -1067,6 +1128,87 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const normalizeLeadPhone = (raw?: string) => {
+    const digits = String(raw || "").replace(/[^0-9]/g, "");
+    return digits.length > 10 ? digits.slice(-10) : digits;
+  };
+
+  const isLeadInCRM = (inq: any) => {
+    const leadPhone = normalizeLeadPhone(inq?.phone);
+    if (!leadPhone) return false;
+    return customers.some((c: any) => {
+      const cPhone = normalizeLeadPhone(c.phone);
+      const cWa = normalizeLeadPhone(c.whatsappNumber);
+      return cPhone === leadPhone || (cWa && cWa === leadPhone);
+    });
+  };
+
+  const handleAddLeadToCRM = async (inq: any) => {
+    if (!inq?._id || !inq?.name?.trim() || !inq?.phone?.trim()) {
+      alert("Lead must have a name and phone number to add to Customer CRM.");
+      return;
+    }
+    if (isLeadInCRM(inq)) {
+      setLeadCrmNotice(`"${inq.name}" is already in Customer CRM.`);
+      setTimeout(() => setLeadCrmNotice(""), 4000);
+      return;
+    }
+
+    setAddingLeadToCRMId(inq._id);
+    try {
+      const noteParts = [
+        inq.source ? `Source: ${inq.source}` : "Source: Consultation Lead",
+        inq.eventType ? `Event: ${inq.eventType}` : "",
+        inq.date ? `Event Date: ${inq.date}` : "",
+        inq.guestCount ? `Guests: ${inq.guestCount}` : "",
+        inq.budget ? `Budget: ${inq.budget}` : "",
+        inq.message ? `Message: ${inq.message}` : "",
+        inq.adminNotes ? `Notes: ${inq.adminNotes}` : "",
+      ].filter(Boolean);
+
+      const locations = inq.venueAddress?.trim()
+        ? [
+            {
+              label: "Venue / Inquiry Address",
+              address: inq.venueAddress.trim(),
+              city: "Rewa",
+              state: "Madhya Pradesh",
+              mapUrl: "",
+              isPrimary: true,
+            },
+          ]
+        : [];
+
+      const res = await fetch("/api/admin/customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: inq.name.trim(),
+          phone: inq.phone.trim(),
+          whatsappNumber: inq.phone.trim(),
+          email: (inq.email || "").trim(),
+          customerTier: "Mid-Level",
+          professions: [],
+          locations,
+          tags: ["Lead", inq.eventType || "Wedding"].filter(Boolean),
+          notes: noteParts.join("\n"),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        await fetchCustomers();
+        setLeadCrmNotice(`"${inq.name}" added to Customer CRM! (Lead stays in Consultation Leads too.)`);
+        setTimeout(() => setLeadCrmNotice(""), 5000);
+      } else {
+        alert(data.message || "Failed to add lead to Customer CRM.");
+      }
+    } catch (err: any) {
+      alert(err.message || "Network error while adding lead to Customer CRM.");
+    } finally {
+      setAddingLeadToCRMId(null);
+    }
+  };
+
   const handleDeleteInquiry = async (id: string) => {
     if (!confirm("Are you sure you want to delete this consultation record?")) return;
     await fetch(`/api/admin/inquiries?id=${id}`, { method: "DELETE" });
@@ -1524,9 +1666,6 @@ export default function AdminDashboardPage() {
           </button>
 
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center text-white font-serif font-black shadow-xs shrink-0 text-sm sm:text-base">
-              R
-            </div>
             <div className="min-w-0">
               <h1 className="font-serif text-sm sm:text-lg font-black text-gray-900 leading-tight tracking-wider truncate">RIWAJ</h1>
               <p className="hidden sm:block text-[10px] sm:text-[11px] text-gray-500 font-medium truncate">Luxury Wedding CMS</p>
@@ -1544,11 +1683,11 @@ export default function AdminDashboardPage() {
                 ? "border-emerald-300 bg-emerald-50 text-emerald-700"
                 : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
             }`}
-            title="Refresh all dashboard data from database"
+            title="Refresh current tab data only"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshingData ? "animate-spin text-rose-600" : refreshDone ? "text-emerald-600" : ""}`} />
             <span className="hidden sm:inline">
-              {refreshingData ? "Refreshing..." : refreshDone ? "Refreshed!" : "Refresh Data"}
+              {refreshingData ? "Refreshing..." : refreshDone ? "Updated!" : "Refresh Tab"}
             </span>
           </button>
 
@@ -1606,9 +1745,6 @@ export default function AdminDashboardPage() {
             <div>
               <div className="p-4 border-b border-gray-200 flex items-center justify-between bg-gray-50/70">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center text-white font-serif font-black shadow-sm">
-                    R
-                  </div>
                   <div>
                     <h3 className="font-serif text-base font-black text-gray-900 leading-tight">RIWAJ</h3>
                     <p className="text-[10px] text-gray-500">Admin Control Menu</p>
@@ -1629,6 +1765,7 @@ export default function AdminDashboardPage() {
                   { id: "customers", label: "Customer CRM", icon: UserCheck, count: customers.length },
                   { id: "bookings", label: "Event Bookings", icon: Calendar, count: bookings.length },
                   { id: "whatsapp_logs", label: "WhatsApp & Logs", icon: MessageSquare, count: whatsappLogs.length },
+                  { id: "push_notifications", label: "Push Notifications", icon: BellRing, count: pushCount },
                   { id: "vendors", label: "Vendor Directory", icon: Truck, count: vendors.length },
                   { id: "blogs", label: "Wedding Blogs", icon: BookOpen, count: blogs.length },
                   { id: "gallery", label: "Event Gallery", icon: ImageIcon, count: gallery.length },
@@ -1826,6 +1963,7 @@ export default function AdminDashboardPage() {
               { id: "customers", label: "Customer CRM", icon: UserCheck, count: customers.length },
               { id: "bookings", label: "Event Bookings", icon: Calendar, count: bookings.length },
               { id: "whatsapp_logs", label: "WhatsApp & Logs", icon: MessageSquare, count: whatsappLogs.length },
+              { id: "push_notifications", label: "Push Notifications", icon: BellRing, count: pushCount },
               { id: "vendors", label: "Vendor Directory", icon: Truck, count: vendors.length },
               { id: "blogs", label: "Wedding Blogs", icon: BookOpen, count: blogs.length },
               { id: "gallery", label: "Event Gallery", icon: ImageIcon, count: gallery.length },
@@ -1983,6 +2121,21 @@ export default function AdminDashboardPage() {
           {/* TAB 1: INQUIRIES & LEADS */}
           {activeTab === "inquiries" && (
             <div className="space-y-6">
+              {leadCrmNotice && (
+                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{leadCrmNotice}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLeadCrmNotice("")}
+                    className="p-1 rounded-lg hover:bg-emerald-100 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div>
                   <h2 className="text-2xl font-serif font-bold text-gray-900">Consultation Inquiries</h2>
@@ -2188,6 +2341,30 @@ export default function AdminDashboardPage() {
                             </td>
                             <td className="py-4 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                               <div className="flex items-center justify-end gap-1.5">
+                                {isLeadInCRM(inq) ? (
+                                  <span
+                                    title="Already exists in Customer CRM"
+                                    className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[10px] inline-flex items-center gap-1 whitespace-nowrap"
+                                  >
+                                    <UserCheck className="w-3 h-3" />
+                                    <span>In CRM</span>
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAddLeadToCRM(inq)}
+                                    disabled={addingLeadToCRMId === inq._id}
+                                    title="Add this lead to Customer CRM (keeps lead here too)"
+                                    className="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 font-bold text-[10px] inline-flex items-center gap-1 whitespace-nowrap transition-colors disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {addingLeadToCRMId === inq._id ? (
+                                      <RefreshCw className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <Plus className="w-3 h-3" />
+                                    )}
+                                    <span>CRM</span>
+                                  </button>
+                                )}
                                 <button
                                   onClick={() => setViewInquiry(inq)}
                                   title="View Full Details"
@@ -2286,6 +2463,16 @@ export default function AdminDashboardPage() {
               onRefreshLogs={fetchWhatsAppLogs}
               initialRecipients={whatsappInitialRecipients}
               initialDefaultMsg={whatsappInitialDefaultMsg}
+            />
+          )}
+
+          {/* TAB: PUSH NOTIFICATIONS */}
+          {activeTab === "push_notifications" && (
+            <PushNotificationsManager
+              refreshSignal={pushRefreshSignal}
+              onSubscriberCountChange={(count) => setPushCount(count)}
+              handleFileUpload={handleFileUpload}
+              uploadingImage={uploadingImage}
             />
           )}
 
@@ -3150,9 +3337,19 @@ export default function AdminDashboardPage() {
           )}
 
           {/* TAB 4: GALLERY */}
-          {activeTab === "catalog" && <CatalogManager onCountChange={setCatalogCount} />}
+          {activeTab === "catalog" && (
+            <CatalogManager
+              onCountChange={setCatalogCount}
+              refreshSignal={catalogRefreshSignal}
+            />
+          )}
 
-          {activeTab === "bills" && <BillManager onCountChange={setBillCount} />}
+          {activeTab === "bills" && (
+            <BillManager
+              onCountChange={setBillCount}
+              refreshSignal={billRefreshSignal}
+            />
+          )}
 
           {activeTab === "gallery" && (
             <div className="space-y-6">
@@ -4918,6 +5115,26 @@ export default function AdminDashboardPage() {
                     <Phone className="w-3.5 h-3.5" />
                     <span>Call</span>
                   </a>
+                  {isLeadInCRM(viewInquiry) ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl text-xs font-bold">
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>In Customer CRM</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleAddLeadToCRM(viewInquiry)}
+                      disabled={addingLeadToCRMId === viewInquiry._id}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      {addingLeadToCRMId === viewInquiry._id ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Plus className="w-3.5 h-3.5" />
+                      )}
+                      <span>Add to Customer CRM</span>
+                    </button>
+                  )}
                   <a
                     href={clientFollowUpWhatsApp()}
                     target="_blank"

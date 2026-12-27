@@ -1,6 +1,6 @@
 // RIWAJ (Vindhya Events) Progressive Web App Service Worker
-const CACHE_NAME = "riwaj-pwa-v7";
-const RUNTIME_CACHE = "riwaj-runtime-v7";
+const CACHE_NAME = "riwaj-pwa-v8";
+const RUNTIME_CACHE = "riwaj-runtime-v8";
 
 const PRECACHE_URLS = [
   "/",
@@ -126,17 +126,20 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// Push Notifications with Badge Icon support
+// Push Notifications with Rich Image & Badge Icon support
 self.addEventListener("push", (event) => {
   let payload = {
     title: "RIWAJ Events",
     body: "New updates on wedding decor & planning packages in Rewa!",
     url: "/",
+    icon: "/icons/icon-192x192.png",
+    badge: "/icons/badge-96x96.png",
   };
 
   try {
     if (event.data) {
-      payload = event.data.json();
+      const data = event.data.json();
+      payload = { ...payload, ...data };
     }
   } catch {
     if (event.data) {
@@ -146,8 +149,12 @@ self.addEventListener("push", (event) => {
 
   const options = {
     body: payload.body,
-    icon: "/icons/icon-192x192.png",
-    badge: "/icons/badge-96x96.png", // Dedicated PWA badge icon
+    icon: payload.icon || "/icons/icon-192x192.png",
+    badge: payload.badge || "/icons/badge-96x96.png",
+    image: payload.image || undefined,
+    tag: payload.tag || "riwaj-notification",
+    renotify: true,
+    timestamp: payload.timestamp || Date.now(),
     vibrate: [100, 50, 100],
     data: {
       url: payload.url || "/",
@@ -164,7 +171,15 @@ self.addEventListener("push", (event) => {
 // Notification Click Handler
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || "/";
+  if (event.action === "close") return;
+
+  const rawUrl = event.notification.data?.url || "/";
+  let targetUrl = rawUrl;
+  try {
+    targetUrl = new URL(rawUrl, self.location.origin).href;
+  } catch {
+    targetUrl = self.location.origin + "/";
+  }
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
@@ -173,9 +188,52 @@ self.addEventListener("notificationclick", (event) => {
           return client.focus();
         }
       }
+      for (const client of clientList) {
+        try {
+          if (new URL(client.url).origin === self.location.origin && "focus" in client && "navigate" in client) {
+            return client.navigate(targetUrl).then((navigated) => navigated?.focus() || client.focus());
+          }
+        } catch {
+          // ignore
+        }
+      }
       if (self.clients.openWindow) {
         return self.clients.openWindow(targetUrl);
       }
     })
+  );
+});
+
+// Re-sync subscription automatically when browser rotates push endpoint
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const res = await fetch("/api/public/push/vapid-key", { cache: "no-store" });
+        const data = await res.json();
+        if (!data?.publicKey) return;
+
+        const padding = "=".repeat((4 - (data.publicKey.length % 4)) % 4);
+        const base64 = (data.publicKey + padding).replace(/-/g, "+").replace(/_/g, "/");
+        const raw = atob(base64);
+        const key = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) key[i] = raw.charCodeAt(i);
+
+        const newSub =
+          event.newSubscription ||
+          (await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: key,
+          }));
+
+        await fetch("/api/public/push/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subscription: newSub.toJSON() }),
+        });
+      } catch (err) {
+        console.warn("pushsubscriptionchange sync failed:", err);
+      }
+    })()
   );
 });

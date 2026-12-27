@@ -14,3 +14,5 @@ export { WhatsAppLog, type IWhatsAppLog } from "./WhatsAppLog";
 export { WorkVideo, type IWorkVideo } from "./WorkVideo";
 export { CatalogItem, CATALOG_TYPES, type ICatalogItem, type ICatalogImage, type CatalogType } from "./CatalogItem";
 export { Bill, PAYMENT_MODES, type IBill, type IBillItem, type IBillPayment } from "./Bill";
+export { PushSubscription, type IPushSubscription } from "./PushSubscription";
+export { PushNotificationLog, type IPushNotificationLog } from "./PushNotificationLog";

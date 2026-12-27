@@ -448,6 +448,7 @@ export default function WhatsAppCenter({
   const [payPerWaTemplateName, setPayPerWaTemplateName] = useState<string>("");
   const [messageType, setMessageType] = useState<string>("Booking-Confirmation");
   const [sending, setSending] = useState(false);
+  const [refreshingLogs, setRefreshingLogs] = useState(false);
   const [sendResultSummary, setSendResultSummary] = useState<string>("");
 
   // History states
@@ -586,7 +587,24 @@ export default function WhatsAppCenter({
         </div>
 
         {/* Sub-tab toggle - Full width segmented control on mobile */}
-        <div className="w-full md:w-auto flex bg-gray-100/90 p-1 rounded-2xl text-xs font-bold gap-1 shadow-inner overflow-x-auto no-scrollbar shrink-0">
+        <div className="w-full md:w-auto flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={async () => {
+            setRefreshingLogs(true);
+            try {
+              await Promise.resolve(onRefreshLogs());
+            } finally {
+              setTimeout(() => setRefreshingLogs(false), 500);
+            }
+          }}
+          disabled={refreshingLogs}
+          className="p-2 rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition-colors shadow-2xs shrink-0 cursor-pointer disabled:opacity-60"
+          title="Refresh only WhatsApp Logs"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshingLogs ? "animate-spin text-emerald-600" : ""}`} />
+        </button>
+        <div className="flex-1 md:flex-initial flex bg-gray-100/90 p-1 rounded-2xl text-xs font-bold gap-1 shadow-inner overflow-x-auto no-scrollbar shrink-0">
           <button
             type="button"
             onClick={() => setActiveSubTab("compose")}
@@ -632,6 +650,7 @@ export default function WhatsAppCenter({
               <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0" title="API Not Configured" />
             )}
           </button>
+        </div>
         </div>
       </div>
 

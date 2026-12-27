@@ -28,6 +28,7 @@ import {
   Table,
   LayoutGrid,
   Loader2,
+  RefreshCw,
   Wallet,
   Receipt,
   Users,
@@ -258,6 +259,7 @@ export default function BookingManagement({
     "overview" | "timeline" | "vendors" | "clientPayments" | "vendorPayments" | "ledger"
   >("overview");
   const [copiedBookingId, setCopiedBookingId] = useState(false);
+  const [refreshingBookings, setRefreshingBookings] = useState(false);
 
   // Quick vendor payout modal states for details view
   const [quickVendorPayoutOpen, setQuickVendorPayoutOpen] = useState(false);
@@ -1191,13 +1193,32 @@ export default function BookingManagement({
           </p>
         </div>
 
-        <button
-          onClick={handleAddNew}
-          className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 text-white font-bold text-xs shadow-md shadow-rose-200 hover:opacity-95 flex items-center gap-1.5 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>+ Create New Event Booking</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={async () => {
+              setRefreshingBookings(true);
+              try {
+                await Promise.resolve(onRefresh());
+              } finally {
+                setTimeout(() => setRefreshingBookings(false), 500);
+              }
+            }}
+            disabled={refreshingBookings}
+            className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 font-bold text-xs hover:bg-gray-50 flex items-center gap-1.5 shadow-2xs transition-colors disabled:opacity-60 cursor-pointer"
+            title="Refresh only Event Bookings"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshingBookings ? "animate-spin text-rose-600" : ""}`} />
+            <span>Refresh</span>
+          </button>
+          <button
+            onClick={handleAddNew}
+            className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 text-white font-bold text-xs shadow-md shadow-rose-200 hover:opacity-95 flex items-center gap-1.5 transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Create New Event Booking</span>
+          </button>
+        </div>
       </div>
 
       {/* Financial Metrics Summary Banner */}

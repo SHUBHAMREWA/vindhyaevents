@@ -49,6 +49,9 @@ export interface ISiteSetting extends Document {
   payPerWaApiKey?: string;
   payPerWaChannelId?: string;
   payPerWaBaseUrl?: string;
+  vapidPublicKey?: string;
+  vapidPrivateKey?: string;
+  vapidSubject?: string;
   primaryEmail: string;
   address: string;
   googleMapUrl?: string;
@@ -139,6 +142,18 @@ const SiteSettingSchema = new Schema<ISiteSetting>(
     payPerWaBaseUrl: {
       type: String,
       default: "https://payperwa.com/api/v1",
+    },
+    vapidPublicKey: {
+      type: String,
+      default: "",
+    },
+    vapidPrivateKey: {
+      type: String,
+      default: "",
+    },
+    vapidSubject: {
+      type: String,
+      default: "mailto:riwajweddingplanner@gmail.com",
     },
     primaryEmail: {
       type: String,
