@@ -12,29 +12,56 @@ if (!fs.existsSync(iconsDir)) {
   fs.mkdirSync(iconsDir, { recursive: true });
 }
 
-// Badge Icon SVG (96x96 / 72x72) - High-contrast silhouette on transparent background
-const badgeIconSvg = `
-<svg width="96" height="96" viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="badgeGold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#fef08a"/>
-    </linearGradient>
-  </defs>
-  <!-- Transparent background for notification badge -->
-  <g fill="url(#badgeGold)">
-    <!-- Crown -->
-    <path d="M48 14 L53 23 L62 18 L58 27 L48 25 L38 27 L34 18 L43 23 Z"/>
-    <circle cx="48" cy="12" r="2"/>
-    <circle cx="33" cy="16" r="1.5"/>
-    <circle cx="63" cy="16" r="1.5"/>
-    <!-- Heart & Rings Arch -->
-    <path d="M22 66 C22 36, 74 36, 74 66" fill="none" stroke="url(#badgeGold)" stroke-width="3" stroke-linecap="round"/>
-    <text x="48" y="58" font-family="'Playfair Display', Georgia, serif" font-size="34" font-weight="bold" text-anchor="middle" fill="url(#badgeGold)">R</text>
-    <circle cx="48" cy="74" r="3" fill="url(#badgeGold)"/>
-  </g>
-</svg>
-`;
+// Notification badge SVG fallback matching the RIWAJ brand logo (ring + RIWAJ + divider)
+const badgeIconSvg = `<svg width="96" height="96" viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="48" cy="48" r="44" fill="none" stroke="#FFFFFF" stroke-width="3.2"/>
+  <text x="48" y="51" font-family="'Outfit', 'Arial Narrow', Arial, sans-serif" font-size="22" font-weight="800" letter-spacing="0.5" text-anchor="middle" fill="#FFFFFF">RIWAJ</text>
+  <line x1="25" y1="60" x2="71" y2="60" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+</svg>`;
+
+// Extracts the exact RIWAJ lettering and ring from the official round logo as a crisp
+// monochrome white silhouette on a transparent background (required by Android/Chrome badges).
+async function buildBrandBadge(logoBuffer, size) {
+  const { data, info } = await sharp(logoBuffer)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+
+  const mask = Buffer.alloc(data.length);
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    const a = data[i + 3];
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    let alpha = 0;
+    if (a > 120 && lum > 105) {
+      alpha = Math.min(255, Math.round(((lum - 105) / 65) * 255));
+    }
+    mask[i] = 255;
+    mask[i + 1] = 255;
+    mask[i + 2] = 255;
+    mask[i + 3] = alpha;
+  }
+
+  // Slight crispness boost + matching circular ring so it stays sharp at tiny 24px status-bar sizes
+  const ringOverlay = Buffer.from(
+    `<svg width="${size}" height="${size}" viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="48" cy="48" r="44.2" fill="none" stroke="#FFFFFF" stroke-width="2.4"/>
+    </svg>`
+  );
+
+  const extracted = await sharp(mask, {
+    raw: { width: info.width, height: info.height, channels: 4 },
+  })
+    .resize(size, size, { kernel: 'lanczos3' })
+    .png()
+    .toBuffer();
+
+  return sharp(extracted)
+    .composite([{ input: await sharp(ringOverlay).resize(size, size).png().toBuffer() }])
+    .png({ compressionLevel: 9 });
+}
 
 // Cuts the round logo out of its square photo background.
 async function buildRoundLogo() {
@@ -136,12 +163,10 @@ async function generate() {
     console.log(`✓ icon-maskable-${size}x${size}.png generated`);
   }
 
-  // Notification badges
+  // Notification badges extracted directly from the official RIWAJ logo
   for (const size of [96, 72]) {
-    await sharp(Buffer.from(badgeIconSvg))
-      .resize(size, size)
-      .png()
-      .toFile(path.join(iconsDir, `badge-${size}x${size}.png`));
+    const badge = await buildBrandBadge(logo, size);
+    await badge.toFile(path.join(iconsDir, `badge-${size}x${size}.png`));
     console.log(`✓ badge-${size}x${size}.png generated`);
   }
 
