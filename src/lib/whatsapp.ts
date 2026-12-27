@@ -297,7 +297,7 @@ export async function sendPayPerWaMessage({
   to,
   messageText,
   templateName,
-  templateLanguage = "en",
+  templateLanguage,
   templateParameters,
 }: SendPayPerWaParams): Promise<WhatsAppSendResult> {
   const cleanTo = normalizePhoneNumber(to);
@@ -348,14 +348,16 @@ export async function sendPayPerWaMessage({
       headers["X-Channel-Id"] = channelId;
     }
 
+    // Match PayPerWA's exact REST API format:
+    // - Use `variables` (NOT `parameters`) for {{1}}, {{2}}, ...
+    // - Omit `language` unless explicitly provided so PayPerWA auto-uses the template's stored language.
     const payload: Record<string, any> = templateName?.trim()
       ? {
           to: cleanTo,
-          type: "template",
           template_name: templateName.trim(),
-          language: templateLanguage,
+          ...(templateLanguage ? { language: templateLanguage } : {}),
           ...(templateParameters && templateParameters.length > 0
-            ? { parameters: templateParameters }
+            ? { variables: templateParameters }
             : {}),
         }
       : {
@@ -374,12 +376,30 @@ export async function sendPayPerWaMessage({
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok || data?.success === false || data?.error) {
-      const errMsg =
+      const baseErr =
         data?.message || data?.error?.message || data?.error || `PayPerWA API error (status ${res.status})`;
+      const detail =
+        data?.details ||
+        data?.error?.details ||
+        data?.error?.error_data?.details ||
+        data?.meta_error?.message ||
+        data?.meta_error ||
+        (data?.code ? `code ${data.code}` : "") ||
+        (data?.error?.code ? `code ${data.error.code}` : "");
+      const detailStr =
+        typeof detail === "string"
+          ? detail
+          : detail && typeof detail === "object"
+          ? JSON.stringify(detail)
+          : "";
+      const errMsg = detailStr && !String(baseErr).includes(detailStr)
+        ? `${baseErr} (${detailStr})`
+        : String(baseErr);
+
       return {
         success: false,
         channel: "PayPerWA-API",
-        error: String(errMsg),
+        error: errMsg,
       };
     }
 

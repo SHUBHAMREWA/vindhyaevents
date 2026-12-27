@@ -13,6 +13,12 @@ import {
   normalizePhoneNumber,
   stripTrailingJi,
 } from "@/lib/whatsapp";
+import {
+  countTemplatePlaceholders,
+  fetchPayPerWaTemplates,
+  fetchTwilioTemplates,
+  type SyncedWhatsAppTemplate,
+} from "@/lib/whatsappTemplates";
 
 function resolveLogMessage(log: any): string {
   if (log?.messageText && String(log.messageText).trim()) {
@@ -148,16 +154,108 @@ export async function POST(req: NextRequest) {
 
     const adminName = admin.name || admin.email || "Admin";
     const now = new Date();
-    const storedCampaignBody =
-      (messageText || "").trim() || `[Template: ${templateRef}]`;
 
-    // 1. Store message body ONCE in WhatsAppCampaign (normalized foreign-key record)
+    // Verify approved template directly from provider (PayPerWA / Twilio) when a template is selected
+    let approvedTemplate: SyncedWhatsAppTemplate | null = null;
+    if (templateRef && channel === "PayPerWA-API") {
+      const tplRes = await fetchPayPerWaTemplates();
+      if (!tplRes.success) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Could not verify template "${templateRef}" on PayPerWA: ${tplRes.message || "API error"}`,
+          },
+          { status: 400 }
+        );
+      }
+      const match = tplRes.templates.find(
+        (t) => t.name.trim().toLowerCase() === templateRef.toLowerCase()
+      );
+      if (!match) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Template "${templateRef}" was not found in your PayPerWA account. Sync templates and select an approved template.`,
+          },
+          { status: 400 }
+        );
+      }
+      if (match.approvalStatus !== "approved") {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Template "${match.name}" is NOT approved on PayPerWA (current status: ${match.approvalStatus}). Only approved templates can be sent.`,
+          },
+          { status: 400 }
+        );
+      }
+      approvedTemplate = match;
+    } else if (templateRef && channel === "Twilio-API") {
+      const tplRes = await fetchTwilioTemplates();
+      if (!tplRes.success) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Could not verify template "${templateRef}" on Twilio: ${tplRes.message || "API error"}`,
+          },
+          { status: 400 }
+        );
+      }
+      const match = tplRes.templates.find(
+        (t) =>
+          t.sid.trim().toLowerCase() === templateRef.toLowerCase() ||
+          t.name.trim().toLowerCase() === templateRef.toLowerCase()
+      );
+      if (!match) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Template "${templateRef}" was not found in your Twilio account. Sync templates and select an approved template.`,
+          },
+          { status: 400 }
+        );
+      }
+      if (match.approvalStatus !== "approved") {
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Template "${match.name}" is NOT approved on Twilio (current status: ${match.approvalStatus}). Only approved templates can be sent.`,
+          },
+          { status: 400 }
+        );
+      }
+      approvedTemplate = match;
+    }
+
+    // Always store & send the EXACT approved template body and category from the provider
+    const effectiveCategory =
+      approvedTemplate && (approvedTemplate.category === "Utility" || approvedTemplate.category === "Marketing")
+        ? approvedTemplate.category
+        : templateCategory;
+    const effectiveTemplateRef = approvedTemplate
+      ? channel === "Twilio-API"
+        ? approvedTemplate.sid
+        : approvedTemplate.name
+      : templateRef;
+    const effectiveBodySource = approvedTemplate?.body?.trim()
+      ? approvedTemplate.body.trim()
+      : (messageText || "").trim();
+    const expectedPlaceholderCount = approvedTemplate
+      ? countTemplatePlaceholders(approvedTemplate.body)
+      : /\{\{\s*(name|1)\s*\}\}/i.test(effectiveBodySource)
+      ? 1
+      : 0;
+
+    const storedCampaignBody =
+      effectiveBodySource || `[Template: ${effectiveTemplateRef}]`;
+
+    // 1. Store exact message body ONCE in WhatsAppCampaign (normalized foreign-key record)
     const campaign = await WhatsAppCampaign.create({
       messageBody: storedCampaignBody,
       messageType,
-      templateCategory,
+      templateCategory: effectiveCategory,
       channel,
-      templateRef,
+      templateRef: effectiveTemplateRef,
       recipientCount: recipients.length,
       sentCount: 0,
       failedCount: 0,
@@ -172,9 +270,10 @@ export async function POST(req: NextRequest) {
       const recipientName = r.name || "Customer";
       const templateRecipientName = stripTrailingJi(recipientName) || recipientName;
 
-      // Personalize message for actual delivery (strip trailing "ji" to avoid double "ji ji")
-      const personalizedText = (messageText || "")
+      // Personalize exact approved/draft message (strip trailing "ji" to avoid double "ji ji")
+      const personalizedText = effectiveBodySource
         .replace(/\{\{name\}\}/gi, templateRecipientName)
+        .replace(/\{\{\s*1\s*\}\}/g, templateRecipientName)
         .replace(/\{\{phone\}\}/gi, cleanPhone);
 
       const preview = buildShortPreview(personalizedText || storedCampaignBody);
@@ -213,8 +312,11 @@ export async function POST(req: NextRequest) {
         const apiRes = await sendTwilioWhatsAppMessage({
           to: cleanPhone,
           messageText: personalizedText,
-          contentSid: templateRef || undefined,
-          contentVariables: templateRef ? { "1": templateRecipientName } : undefined,
+          contentSid: effectiveTemplateRef || undefined,
+          contentVariables:
+            effectiveTemplateRef && expectedPlaceholderCount > 0
+              ? { "1": templateRecipientName }
+              : undefined,
         });
         apiSuccess = apiRes.success;
         messageId = apiRes.messageId || "";
@@ -223,8 +325,12 @@ export async function POST(req: NextRequest) {
         const apiRes = await sendPayPerWaMessage({
           to: cleanPhone,
           messageText: personalizedText,
-          templateName: templateRef || undefined,
-          templateParameters: templateRef ? [templateRecipientName] : undefined,
+          templateName: effectiveTemplateRef || undefined,
+          templateLanguage: approvedTemplate?.language || undefined,
+          templateParameters:
+            effectiveTemplateRef && expectedPlaceholderCount > 0
+              ? [templateRecipientName]
+              : undefined,
         });
         apiSuccess = apiRes.success;
         messageId = apiRes.messageId || "";
@@ -233,7 +339,7 @@ export async function POST(req: NextRequest) {
         const apiRes = await sendMetaWhatsAppMessage({
           to: cleanPhone,
           messageText: personalizedText,
-          templateName: templateRef || undefined,
+          templateName: effectiveTemplateRef || undefined,
         });
         apiSuccess = apiRes.success;
         messageId = apiRes.messageId || "";
@@ -250,7 +356,7 @@ export async function POST(req: NextRequest) {
         bookingId: r.bookingId,
         campaignId: campaign._id,
         messageType,
-        templateCategory,
+        templateCategory: effectiveCategory,
         channel,
         messageText: "",
         status,
@@ -270,7 +376,7 @@ export async function POST(req: NextRequest) {
               lastMessageCampaignId: campaign._id,
               lastMessagePreview: preview,
               lastMessageChannel: channel,
-              lastMessageCategory: templateCategory,
+              lastMessageCategory: effectiveCategory,
               lastMessageStatus: status,
             },
             $inc: { totalMessagesSent: 1 },

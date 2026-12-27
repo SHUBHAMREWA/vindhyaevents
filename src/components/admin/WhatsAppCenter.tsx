@@ -175,10 +175,18 @@ export default function WhatsAppCenter({
       approvalStatus: string;
       rejectionReason?: string;
       body: string;
+      headerType?: "image" | "video" | "document" | "text" | "";
+      headerMediaUrl?: string;
+      headerText?: string;
     }[]
   >([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [templatesError, setTemplatesError] = useState("");
+  const [selectedTemplateMedia, setSelectedTemplateMedia] = useState<{
+    type: "image" | "video" | "document" | "text" | "";
+    url: string;
+    text?: string;
+  } | null>(null);
 
   const fetchSyncedTwilioTemplates = async () => {
     setLoadingTemplates(true);
@@ -211,6 +219,9 @@ export default function WhatsAppCenter({
       approvalStatus: string;
       rejectionReason?: string;
       body: string;
+      headerType?: "image" | "video" | "document" | "text" | "";
+      headerMediaUrl?: string;
+      headerText?: string;
     }[]
   >([]);
   const [loadingPayPerWaTemplates, setLoadingPayPerWaTemplates] = useState(false);
@@ -1049,6 +1060,11 @@ export default function WhatsAppCenter({
                                   setTemplateCategory(tpl.category);
                                   setMessageText((tpl.body || "").replace(/\{\{1\}\}/g, "{{name}}"));
                                   setMessageType(tpl.category === "Utility" ? "Booking-Confirmation" : "Greeting");
+                                  setSelectedTemplateMedia(
+                                    tpl.headerType
+                                      ? { type: tpl.headerType, url: tpl.headerMediaUrl || "", text: tpl.headerText || "" }
+                                      : null
+                                  );
                                 }}
                                 className={`px-2.5 py-1.5 rounded-xl border text-left text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                                   payPerWaTemplateName === tpl.name
@@ -1058,6 +1074,9 @@ export default function WhatsAppCenter({
                               >
                                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                                 <span>{tpl.name}</span>
+                                {tpl.headerType === "image" && <span className="text-[9px] px-1 py-0.5 rounded bg-sky-100 text-sky-700 font-bold">IMG</span>}
+                                {tpl.headerType === "video" && <span className="text-[9px] px-1 py-0.5 rounded bg-purple-100 text-purple-700 font-bold">VID</span>}
+                                {tpl.headerType === "document" && <span className="text-[9px] px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">DOC</span>}
                                 <span className="text-[9px] font-mono text-gray-500">({tpl.language})</span>
                               </button>
                             ))}
@@ -1142,6 +1161,11 @@ export default function WhatsAppCenter({
                                   setTemplateCategory(tpl.category);
                                   setMessageText((tpl.body || "").replace(/\{\{1\}\}/g, "{{name}}"));
                                   setMessageType(tpl.category === "Utility" ? "Booking-Confirmation" : "Greeting");
+                                  setSelectedTemplateMedia(
+                                    tpl.headerType
+                                      ? { type: tpl.headerType, url: tpl.headerMediaUrl || "", text: tpl.headerText || "" }
+                                      : null
+                                  );
                                 }}
                                 className={`px-2.5 py-1.5 rounded-xl border text-left text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                                   twilioContentSid === tpl.sid
@@ -1151,6 +1175,9 @@ export default function WhatsAppCenter({
                               >
                                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                                 <span>{tpl.name}</span>
+                                {tpl.headerType === "image" && <span className="text-[9px] px-1 py-0.5 rounded bg-sky-100 text-sky-700 font-bold">IMG</span>}
+                                {tpl.headerType === "video" && <span className="text-[9px] px-1 py-0.5 rounded bg-purple-100 text-purple-700 font-bold">VID</span>}
+                                {tpl.headerType === "document" && <span className="text-[9px] px-1 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">DOC</span>}
                                 <span className="text-[9px] font-mono text-gray-500">({tpl.language})</span>
                               </button>
                             ))}
@@ -1195,6 +1222,8 @@ export default function WhatsAppCenter({
                       onClick={() => {
                         handleSelectTemplate(tpl);
                         setTwilioContentSid("");
+                        setPayPerWaTemplateName("");
+                        setSelectedTemplateMedia(null);
                       }}
                       className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold transition-all cursor-pointer ${
                         selectedTemplateId === tpl.id && !twilioContentSid
@@ -1248,21 +1277,45 @@ export default function WhatsAppCenter({
             </div>
 
             {/* Message Textarea */}
-            <div>
-              <label className="block font-bold text-gray-800 mb-1 flex items-center justify-between">
-                <span>Message Content</span>
-                <span className="text-[10px] text-rose-600 font-semibold">
-                  Placeholders supported: &#123;&#123;name&#125;&#125;, &#123;&#123;phone&#125;&#125;
-                </span>
-              </label>
-              <textarea
-                rows={6}
-                value={messageText}
-                onChange={(e) => setMessageText(e.target.value)}
-                placeholder="Write message text here..."
-                className="w-full p-3 border border-gray-200 rounded-2xl bg-white outline-none focus:ring-1 focus:ring-emerald-500 font-sans leading-relaxed text-xs"
-              />
-            </div>
+            {(() => {
+              const isApprovedTemplateLocked =
+                (channel === "PayPerWA-API" && Boolean(payPerWaTemplateName.trim())) ||
+                (channel === "Twilio-API" && Boolean(twilioContentSid.trim()));
+
+              return (
+                <div>
+                  <label className="block font-bold text-gray-800 mb-1 flex flex-wrap items-center justify-between gap-1">
+                    <span className="flex items-center gap-1.5">
+                      <span>Message Content</span>
+                      {isApprovedTemplateLocked && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
+                          Verified Provider Template (Read-Only)
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-[10px] text-rose-600 font-semibold">
+                      {isApprovedTemplateLocked
+                        ? "Exact approved text will be sent"
+                        : "Placeholders supported: {{name}}, {{phone}}"}
+                    </span>
+                  </label>
+                  <textarea
+                    rows={6}
+                    readOnly={isApprovedTemplateLocked}
+                    value={messageText}
+                    onChange={(e) => {
+                      if (!isApprovedTemplateLocked) setMessageText(e.target.value);
+                    }}
+                    placeholder="Write message text here..."
+                    className={`w-full p-3 border rounded-2xl outline-none font-sans leading-relaxed text-xs ${
+                      isApprovedTemplateLocked
+                        ? "border-emerald-200 bg-emerald-50/30 text-gray-700 cursor-not-allowed"
+                        : "border-gray-200 bg-white focus:ring-1 focus:ring-emerald-500"
+                    }`}
+                  />
+                </div>
+              );
+            })()}
 
             {/* Submit Dispatch Button */}
             <div className="pt-2">
@@ -1313,7 +1366,49 @@ export default function WhatsAppCenter({
 
               {/* Chat Bubble Container */}
               <div className="py-6 px-2 min-h-[280px] bg-[#0c1317] rounded-2xl mt-3 flex flex-col justify-end">
-                <div className="max-w-[90%] self-end bg-[#005c4b] text-white p-3 rounded-2xl rounded-tr-xs text-xs shadow-md space-y-1">
+                <div className="max-w-[90%] self-end bg-[#005c4b] text-white p-2.5 rounded-2xl rounded-tr-xs text-xs shadow-md space-y-1.5">
+                  {/* Template Media / Header Preview (Image, Video, Document, Text Header) */}
+                  {selectedTemplateMedia?.type === "image" && (
+                    selectedTemplateMedia.url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={selectedTemplateMedia.url}
+                        alt="Template header media"
+                        className="w-full max-h-52 object-cover rounded-xl bg-black/30"
+                      />
+                    ) : (
+                      <div className="w-full py-6 rounded-xl bg-black/25 border border-white/15 text-center text-[11px] text-emerald-100/90">
+                        🖼️ Approved Image Header (attached by provider)
+                      </div>
+                    )
+                  )}
+                  {selectedTemplateMedia?.type === "video" && (
+                    selectedTemplateMedia.url ? (
+                      <video
+                        src={selectedTemplateMedia.url}
+                        controls
+                        className="w-full max-h-52 rounded-xl bg-black"
+                      />
+                    ) : (
+                      <div className="w-full py-6 rounded-xl bg-black/25 border border-white/15 text-center text-[11px] text-emerald-100/90">
+                        🎥 Approved Video Header (attached by provider)
+                      </div>
+                    )
+                  )}
+                  {selectedTemplateMedia?.type === "document" && (
+                    <div className="p-2.5 rounded-xl bg-black/25 border border-white/15 flex items-center gap-2 text-[11px] text-emerald-100">
+                      <FileText className="w-4 h-4 shrink-0" />
+                      <span className="truncate">
+                        {selectedTemplateMedia.url ? "Approved Document Attachment" : "📄 Approved Document Header"}
+                      </span>
+                    </div>
+                  )}
+                  {selectedTemplateMedia?.type === "text" && selectedTemplateMedia.text && (
+                    <p className="font-bold text-[12px] text-white leading-snug">
+                      {selectedTemplateMedia.text}
+                    </p>
+                  )}
+
                   <p className="whitespace-pre-line leading-relaxed font-sans">
                     {messageText
                       .replace(
