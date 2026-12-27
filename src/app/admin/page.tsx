@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -157,10 +157,13 @@ export default function AdminDashboardPage() {
   >("inquiries");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [tabLoading, setTabLoading] = useState(false);
   const [refreshingData, setRefreshingData] = useState(false);
   const [refreshDone, setRefreshDone] = useState(false);
   const [adminUser, setAdminUser] = useState<any>(null);
   const [websiteSettingsOpen, setWebsiteSettingsOpen] = useState(true);
+  const [sidebarCounts, setSidebarCounts] = useState<Record<string, number>>({});
+  const loadedTabsRef = useRef<Set<string>>(new Set());
 
   // Data states
   const [inquiries, setInquiries] = useState<any[]>([]);
@@ -418,13 +421,124 @@ export default function AdminDashboardPage() {
     });
   }, [vendors, searchVendor, vendorServiceFilter]);
 
-  // Check auth and fetch initial data
+  const fetchSummaryCounts = async () => {
+    try {
+      const res = await fetch("/api/admin/summary", { cache: "no-store" });
+      const data = await res.json();
+      if (data.success && data.counts) {
+        setSidebarCounts(data.counts);
+        if (typeof data.counts.catalog === "number") setCatalogCount(data.counts.catalog);
+        if (typeof data.counts.bills === "number") setBillCount(data.counts.bills);
+        if (typeof data.counts.pushSubscribers === "number") setPushCount(data.counts.pushSubscribers);
+      }
+    } catch (err) {
+      console.error("Error fetching admin summary counts:", err);
+    }
+  };
+
+  const countFor = (key: string, liveLen: number) =>
+    loadedTabsRef.current.has(key) ? liveLen : (sidebarCounts[key] ?? liveLen);
+
+  const loadTabData = useCallback(async (tab: string, force = false) => {
+    // Self-contained tabs fetch their own data when mounted
+    if (tab === "push_notifications" || tab === "catalog" || tab === "bills") {
+      loadedTabsRef.current.add(tab);
+      return;
+    }
+    const cacheKey = tab === "hero_banner" ? "settings" : tab;
+    if (!force && loadedTabsRef.current.has(cacheKey)) return;
+
+    if (!force) setTabLoading(true);
+    try {
+      switch (cacheKey) {
+        case "inquiries":
+          await fetchInquiries();
+          break;
+        case "customers":
+          await fetchCustomers();
+          break;
+        case "bookings":
+          await Promise.all([
+            fetchBookings(),
+            !force && !loadedTabsRef.current.has("customers")
+              ? fetchCustomers().then(() => loadedTabsRef.current.add("customers"))
+              : Promise.resolve(),
+            !force && !loadedTabsRef.current.has("vendors")
+              ? fetchVendors().then(() => loadedTabsRef.current.add("vendors"))
+              : Promise.resolve(),
+          ]);
+          break;
+        case "whatsapp_logs":
+          await Promise.all([
+            fetchWhatsAppLogs(),
+            !force && !loadedTabsRef.current.has("customers")
+              ? fetchCustomers().then(() => loadedTabsRef.current.add("customers"))
+              : Promise.resolve(),
+            !force && !loadedTabsRef.current.has("bookings")
+              ? fetchBookings().then(() => loadedTabsRef.current.add("bookings"))
+              : Promise.resolve(),
+          ]);
+          break;
+        case "vendors":
+          await fetchVendors();
+          break;
+        case "blogs":
+          await fetchBlogs();
+          break;
+        case "gallery":
+          await fetchGallery();
+          break;
+        case "works":
+          await fetchWorks();
+          break;
+        case "subcategories":
+          await fetchSubcategories();
+          break;
+        case "services":
+          await fetchServices();
+          break;
+        case "testimonials":
+          await fetchTestimonials();
+          break;
+        case "team":
+          await fetchTeam();
+          break;
+        case "settings":
+          await fetchSettings();
+          break;
+        case "admins":
+          await fetchAdmins();
+          break;
+      }
+      loadedTabsRef.current.add(cacheKey);
+    } catch (err) {
+      console.error(`Error loading tab "${tab}":`, err);
+    } finally {
+      if (!force) setTabLoading(false);
+    }
+  }, []);
+
+  // Check auth and fetch ONLY summary counts + default active tab (3 calls instead of 18!)
   useEffect(() => {
     fetchAdminAndData();
   }, []);
 
+  // Lazy-load each tab the first time the admin opens it
+  useEffect(() => {
+    if (loading || !adminUser) return;
+    loadTabData(activeTab, false);
+  }, [activeTab, loading, adminUser, loadTabData]);
+
+  // Load vendors lazily if admin opens a lead modal to assign a vendor
+  useEffect(() => {
+    if (viewInquiry && !loadedTabsRef.current.has("vendors")) {
+      loadTabData("vendors", false);
+    }
+  }, [viewInquiry, loadTabData]);
+
   const fetchAdminAndData = async () => {
     setLoading(true);
+    loadedTabsRef.current.clear();
     try {
       const meRes = await fetch("/api/auth/me");
       const meData = await meRes.json();
@@ -435,23 +549,8 @@ export default function AdminDashboardPage() {
       setAdminUser(meData.admin);
 
       await Promise.all([
-        fetchInquiries(),
-        fetchCustomers(),
-        fetchBookings(),
-        fetchWhatsAppLogs(),
-        fetchVendors(),
-        fetchWorks(),
-        fetchSubcategories(),
-        fetchServices(),
-        fetchBlogs(),
-        fetchGallery(),
-        fetchCatalogCount(),
-        fetchBillCount(),
-        fetchPushCount(),
-        fetchTestimonials(),
-        fetchTeam(),
-        fetchSettings(),
-        fetchAdmins(),
+        fetchSummaryCounts(),
+        loadTabData(activeTab, true),
       ]);
     } catch (err) {
       console.error(err);
@@ -477,63 +576,17 @@ export default function AdminDashboardPage() {
     setRefreshDone(false);
     try {
       switch (activeTab) {
-        case "inquiries":
-          await fetchInquiries();
-          break;
-        case "customers":
-          await fetchCustomers();
-          break;
-        case "bookings":
-          await fetchBookings();
-          break;
-        case "whatsapp_logs":
-          await fetchWhatsAppLogs();
-          break;
         case "push_notifications":
           setPushRefreshSignal((n) => n + 1);
-          await fetchPushCount();
-          break;
-        case "vendors":
-          await fetchVendors();
-          break;
-        case "blogs":
-          await fetchBlogs();
-          break;
-        case "gallery":
-          await fetchGallery();
           break;
         case "catalog":
           setCatalogRefreshSignal((n) => n + 1);
-          await fetchCatalogCount();
           break;
         case "bills":
           setBillRefreshSignal((n) => n + 1);
-          await fetchBillCount();
-          break;
-        case "works":
-          await fetchWorks();
-          break;
-        case "subcategories":
-          await fetchSubcategories();
-          break;
-        case "services":
-          await fetchServices();
-          break;
-        case "testimonials":
-          await fetchTestimonials();
-          break;
-        case "team":
-          await fetchTeam();
-          break;
-        case "hero_banner":
-        case "settings":
-          await fetchSettings();
-          break;
-        case "admins":
-          await fetchAdmins();
           break;
         default:
-          await fetchInquiries();
+          await loadTabData(activeTab, true);
       }
       setRefreshDone(true);
       setTimeout(() => setRefreshDone(false), 2000);
@@ -1196,7 +1249,14 @@ export default function AdminDashboardPage() {
       });
       const data = await res.json();
       if (data.success) {
-        await fetchCustomers();
+        if (loadedTabsRef.current.has("customers")) {
+          await fetchCustomers();
+        } else {
+          setSidebarCounts((prev) => ({
+            ...prev,
+            customers: (prev.customers ?? 0) + 1,
+          }));
+        }
         setLeadCrmNotice(`"${inq.name}" added to Customer CRM! (Lead stays in Consultation Leads too.)`);
         setTimeout(() => setLeadCrmNotice(""), 5000);
       } else {
@@ -1761,14 +1821,14 @@ export default function AdminDashboardPage() {
               {/* Menu items in Drawer */}
               <div className="p-3 space-y-1">
                 {[
-                  { id: "inquiries", label: "Consultation Leads", icon: Users, badge: inquiries.filter((i) => i.status === "pending").length },
-                  { id: "customers", label: "Customer CRM", icon: UserCheck, count: customers.length },
-                  { id: "bookings", label: "Event Bookings", icon: Calendar, count: bookings.length },
-                  { id: "whatsapp_logs", label: "WhatsApp & Logs", icon: MessageSquare, count: whatsappLogs.length },
+                  { id: "inquiries", label: "Consultation Leads", icon: Users, badge: countFor("pendingInquiries", inquiries.filter((i) => i.status === "pending").length) },
+                  { id: "customers", label: "Customer CRM", icon: UserCheck, count: countFor("customers", customers.length) },
+                  { id: "bookings", label: "Event Bookings", icon: Calendar, count: countFor("bookings", bookings.length) },
+                  { id: "whatsapp_logs", label: "WhatsApp & Logs", icon: MessageSquare, count: countFor("whatsappLogs", whatsappLogs.length) },
                   { id: "push_notifications", label: "Push Notifications", icon: BellRing, count: pushCount },
-                  { id: "vendors", label: "Vendor Directory", icon: Truck, count: vendors.length },
-                  { id: "blogs", label: "Wedding Blogs", icon: BookOpen, count: blogs.length },
-                  { id: "gallery", label: "Event Gallery", icon: ImageIcon, count: gallery.length },
+                  { id: "vendors", label: "Vendor Directory", icon: Truck, count: countFor("vendors", vendors.length) },
+                  { id: "blogs", label: "Wedding Blogs", icon: BookOpen, count: countFor("blogs", blogs.length) },
+                  { id: "gallery", label: "Event Gallery", icon: ImageIcon, count: countFor("gallery", gallery.length) },
                   { id: "catalog", label: "Catalog", icon: LayoutGrid, count: catalogCount },
                 ].map((tab) => {
                   const Icon = tab.icon;
@@ -1831,14 +1891,14 @@ export default function AdminDashboardPage() {
                   {websiteSettingsOpen && (
                     <div className="ml-4 pl-3 border-l-2 border-rose-200 space-y-1 mt-1.5 animate-in slide-in-from-top-1 duration-150">
                       {[
-                        { id: "hero_banner", label: "Banner & Hero", icon: Sparkles, count: settings?.heroSlides?.length || 0 },
-                        { id: "works", label: "Video Works", icon: Film, count: works.length },
-                        { id: "subcategories", label: "Navbar Subcategories", icon: Layers, count: subcategories.length },
-                        { id: "services", label: "Manage Services", icon: Briefcase, count: services.length },
-                        { id: "testimonials", label: "Client Reviews", icon: Quote, count: testimonials.length },
-                        { id: "team", label: "Meet Our Team", icon: UserCheck, count: team.length },
+                        { id: "hero_banner", label: "Banner & Hero", icon: Sparkles, count: loadedTabsRef.current.has("settings") ? (settings?.heroSlides?.length || 0) : (sidebarCounts.heroSlides ?? 0) },
+                        { id: "works", label: "Video Works", icon: Film, count: countFor("works", works.length) },
+                        { id: "subcategories", label: "Navbar Subcategories", icon: Layers, count: countFor("subcategories", subcategories.length) },
+                        { id: "services", label: "Manage Services", icon: Briefcase, count: countFor("services", services.length) },
+                        { id: "testimonials", label: "Client Reviews", icon: Quote, count: countFor("testimonials", testimonials.length) },
+                        { id: "team", label: "Meet Our Team", icon: UserCheck, count: countFor("team", team.length) },
                         { id: "settings", label: "Site & Contacts", icon: Settings },
-                        { id: "admins", label: "Team Access", icon: ShieldCheck, count: admins.length },
+                        { id: "admins", label: "Team Access", icon: ShieldCheck, count: countFor("admins", admins.length) },
                       ].map((sub) => {
                         const SubIcon = sub.icon;
                         const isSubActive = activeTab === sub.id;
@@ -1900,19 +1960,19 @@ export default function AdminDashboardPage() {
                 <div className="space-y-1.5 text-gray-700">
                   <div className="flex justify-between">
                     <span>Pending Leads:</span>
-                    <span className="font-bold text-rose-600">{inquiries.filter((i) => i.status === "pending").length}</span>
+                    <span className="font-bold text-rose-600">{loadedTabsRef.current.has("inquiries") ? inquiries.filter((i) => i.status === "pending").length : (sidebarCounts.pendingInquiries ?? 0)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Client Reviews:</span>
-                    <span className="font-semibold">{testimonials.length}</span>
+                    <span className="font-semibold">{countFor("testimonials", testimonials.length)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Total Services:</span>
-                    <span className="font-semibold">{services.length}</span>
+                    <span className="font-semibold">{countFor("services", services.length)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Gallery Photos:</span>
-                    <span className="font-semibold">{gallery.length}</span>
+                    <span className="font-semibold">{countFor("gallery", gallery.length)}</span>
                   </div>
                 </div>
               </div>
@@ -1959,14 +2019,14 @@ export default function AdminDashboardPage() {
         <aside className="hidden lg:block w-64 bg-white border-r border-gray-200 p-4 shrink-0 lg:overflow-y-auto lg:overscroll-contain">
           <div className="space-y-1">
             {[
-              { id: "inquiries", label: "Consultation Leads", icon: Users, badge: inquiries.filter((i) => i.status === "pending").length },
-              { id: "customers", label: "Customer CRM", icon: UserCheck, count: customers.length },
-              { id: "bookings", label: "Event Bookings", icon: Calendar, count: bookings.length },
-              { id: "whatsapp_logs", label: "WhatsApp & Logs", icon: MessageSquare, count: whatsappLogs.length },
+              { id: "inquiries", label: "Consultation Leads", icon: Users, badge: loadedTabsRef.current.has("inquiries") ? inquiries.filter((i) => i.status === "pending").length : (sidebarCounts.pendingInquiries ?? 0) },
+              { id: "customers", label: "Customer CRM", icon: UserCheck, count: countFor("customers", customers.length) },
+              { id: "bookings", label: "Event Bookings", icon: Calendar, count: countFor("bookings", bookings.length) },
+              { id: "whatsapp_logs", label: "WhatsApp & Logs", icon: MessageSquare, count: countFor("whatsappLogs", whatsappLogs.length) },
               { id: "push_notifications", label: "Push Notifications", icon: BellRing, count: pushCount },
-              { id: "vendors", label: "Vendor Directory", icon: Truck, count: vendors.length },
-              { id: "blogs", label: "Wedding Blogs", icon: BookOpen, count: blogs.length },
-              { id: "gallery", label: "Event Gallery", icon: ImageIcon, count: gallery.length },
+              { id: "vendors", label: "Vendor Directory", icon: Truck, count: countFor("vendors", vendors.length) },
+              { id: "blogs", label: "Wedding Blogs", icon: BookOpen, count: countFor("blogs", blogs.length) },
+              { id: "gallery", label: "Event Gallery", icon: ImageIcon, count: countFor("gallery", gallery.length) },
                   { id: "catalog", label: "Catalog", icon: LayoutGrid, count: catalogCount },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -2032,14 +2092,14 @@ export default function AdminDashboardPage() {
               {websiteSettingsOpen && (
                 <div className="ml-4 pl-3 border-l-2 border-rose-200 space-y-1 mt-1.5 animate-in slide-in-from-top-1 duration-150">
                   {[
-                    { id: "hero_banner", label: "Banner & Hero", icon: Sparkles, count: settings?.heroSlides?.length || 0 },
-                    { id: "works", label: "Video Works", icon: Film, count: works.length },
-                    { id: "subcategories", label: "Navbar Subcategories", icon: Layers, count: subcategories.length },
-                    { id: "services", label: "Manage Services", icon: Briefcase, count: services.length },
-                    { id: "testimonials", label: "Client Reviews", icon: Quote, count: testimonials.length },
-                    { id: "team", label: "Meet Our Team", icon: UserCheck, count: team.length },
+                    { id: "hero_banner", label: "Banner & Hero", icon: Sparkles, count: loadedTabsRef.current.has("settings") ? (settings?.heroSlides?.length || 0) : (sidebarCounts.heroSlides ?? 0) },
+                    { id: "works", label: "Video Works", icon: Film, count: countFor("works", works.length) },
+                    { id: "subcategories", label: "Navbar Subcategories", icon: Layers, count: countFor("subcategories", subcategories.length) },
+                    { id: "services", label: "Manage Services", icon: Briefcase, count: countFor("services", services.length) },
+                    { id: "testimonials", label: "Client Reviews", icon: Quote, count: countFor("testimonials", testimonials.length) },
+                    { id: "team", label: "Meet Our Team", icon: UserCheck, count: countFor("team", team.length) },
                     { id: "settings", label: "Site & Contacts", icon: Settings },
-                    { id: "admins", label: "Team Access", icon: ShieldCheck, count: admins.length },
+                    { id: "admins", label: "Team Access", icon: ShieldCheck, count: countFor("admins", admins.length) },
                   ].map((sub) => {
                     const SubIcon = sub.icon;
                     const isSubActive = activeTab === sub.id;
@@ -2097,19 +2157,19 @@ export default function AdminDashboardPage() {
             <div className="text-xs space-y-1.5 text-gray-700">
               <div className="flex justify-between">
                 <span>Pending Leads:</span>
-                <span className="font-bold text-rose-600">{inquiries.filter((i) => i.status === "pending").length}</span>
+                <span className="font-bold text-rose-600">{loadedTabsRef.current.has("inquiries") ? inquiries.filter((i) => i.status === "pending").length : (sidebarCounts.pendingInquiries ?? 0)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Client Reviews:</span>
-                <span className="font-semibold">{testimonials.length}</span>
+                <span className="font-semibold">{countFor("testimonials", testimonials.length)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Total Services:</span>
-                <span className="font-semibold">{services.length}</span>
+                <span className="font-semibold">{countFor("services", services.length)}</span>
               </div>
               <div className="flex justify-between">
                 <span>Gallery Photos:</span>
-                <span className="font-semibold">{gallery.length}</span>
+                <span className="font-semibold">{countFor("gallery", gallery.length)}</span>
               </div>
             </div>
           </div>
@@ -2118,6 +2178,12 @@ export default function AdminDashboardPage() {
         {/* Tab Content Area */}
         <main id="admin-content" className="flex-1 min-w-0 overflow-x-hidden lg:overflow-y-auto">
         <div className="p-3 sm:p-5 lg:p-8 pb-28 lg:pb-8 max-w-7xl mx-auto w-full">
+          {tabLoading && (
+            <div className="mb-4 flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-100 text-rose-700 text-xs font-semibold">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              <span>Loading tab data...</span>
+            </div>
+          )}
           {/* TAB 1: INQUIRIES & LEADS */}
           {activeTab === "inquiries" && (
             <div className="space-y-6">

@@ -405,7 +405,7 @@ h1, h2, h3, h4, h5, h6, .font-serif {
   font-family: var(--font-playfair), Georgia, serif;
 }
 
-/* Prevent horizontal scrolling while ensuring smooth Y-axis mobile touch scrolling */
+/* Prevent horizontal overflow while preserving smooth scrolling and two-finger pinch-to-zoom */
 html {
   width: 100%;
   overflow-x: clip;
@@ -415,10 +415,10 @@ body {
   width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
-  overflow-x: hidden;
+  overflow-x: clip;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
+  touch-action: auto;
   background-color: var(--c-bg, #F8F4E3);
 }
 
